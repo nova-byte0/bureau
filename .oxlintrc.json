@@ -1,0 +1,33 @@
+{
+  "plugins": ["typescript", "import", "react", "promise"],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/consistent-type-imports": "error",
+    "eqeqeq": "error"
+  },
+  "ignorePatterns": ["out", "dist", "node_modules"],
+  "overrides": [
+    {
+      "files": ["src/renderer/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": ["node:*"],
+            "paths": ["electron", "fs", "path"]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/shared/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": ["*"] }]
+      }
+    }
+  ]
+}

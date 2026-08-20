@@ -1,0 +1,82 @@
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import type { AppConfig, WindowBounds } from '../shared/types'
+
+const DEFAULT_BOUNDS: WindowBounds = { width: 1100, height: 760, x: null, y: null }
+
+export const DEFAULT_CONFIG: AppConfig = { vaultPath: null, windowBounds: DEFAULT_BOUNDS }
+
+/** Where the config lives, given Electron's userData directory. */
+export function configFile(userDataPath: string): string {
+  return join(userDataPath, 'config.json')
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function positiveNumber(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback
+}
+
+function finiteOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+function parseBounds(value: unknown): WindowBounds {
+  if (!isRecord(value)) return DEFAULT_BOUNDS
+  return {
+    width: positiveNumber(value['width'], DEFAULT_BOUNDS.width),
+    height: positiveNumber(value['height'], DEFAULT_BOUNDS.height),
+    x: finiteOrNull(value['x']),
+    y: finiteOrNull(value['y']),
+  }
+}
+
+/**
+ * Turn whatever was in the file into a usable config.
+ *
+ * This never throws and never rejects a file. Anything unrecognised falls back
+ * to its default, because a config we cannot read is not a reason to refuse to
+ * start — it is a reason to start with the defaults and write a good one back.
+ */
+export function parseConfig(value: unknown): AppConfig {
+  if (!isRecord(value)) return DEFAULT_CONFIG
+  const vaultPath = value['vaultPath']
+  return {
+    vaultPath: typeof vaultPath === 'string' && vaultPath.length > 0 ? vaultPath : null,
+    windowBounds: parseBounds(value['windowBounds']),
+  }
+}
+
+/** Read the config, falling back to defaults if it is missing or unreadable. */
+export async function loadConfig(file: string): Promise<AppConfig> {
+  let text: string
+  try {
+    text = await readFile(file, 'utf8')
+  } catch {
+    return DEFAULT_CONFIG
+  }
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return DEFAULT_CONFIG
+  }
+
+  return parseConfig(parsed)
+}
+
+/**
+ * Write the config to a temporary file and rename it over the real one.
+ *
+ * The rename is atomic, so a crash mid-write leaves either the old config or
+ * the new one. The same reasoning will apply, much more urgently, to notes.
+ */
+export async function saveConfig(file: string, config: AppConfig): Promise<void> {
+  await mkdir(dirname(file), { recursive: true })
+  const temporary = `${file}.tmp`
+  await writeFile(temporary, `${JSON.stringify(config, null, 2)}\n`, 'utf8')
+  await rename(temporary, file)
+}

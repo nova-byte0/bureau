@@ -1,0 +1,95 @@
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { DEFAULT_CONFIG, configFile, loadConfig, parseConfig, saveConfig } from './config'
+
+describe('parseConfig', () => {
+  it.each([
+    ['null', null],
+    ['undefined', undefined],
+    ['a string', 'vaultPath=somewhere'],
+    ['a number', 7],
+    ['an array', [{ vaultPath: '/notes' }]],
+  ])('falls back to defaults for %s', (_label, value) => {
+    expect(parseConfig(value)).toEqual(DEFAULT_CONFIG)
+  })
+
+  it('keeps a vault path that is a non-empty string', () => {
+    const windowsPath = String.raw`D:\Notes\Bureau`
+    expect(parseConfig({ vaultPath: windowsPath }).vaultPath).toBe(windowsPath)
+  })
+
+  it('treats an empty vault path as no vault', () => {
+    expect(parseConfig({ vaultPath: '' }).vaultPath).toBeNull()
+  })
+
+  it('treats a non-string vault path as no vault', () => {
+    expect(parseConfig({ vaultPath: 42 }).vaultPath).toBeNull()
+  })
+
+  it('keeps window bounds it recognises', () => {
+    const config = parseConfig({ windowBounds: { width: 900, height: 600, x: 20, y: 40 } })
+    expect(config.windowBounds).toEqual({ width: 900, height: 600, x: 20, y: 40 })
+  })
+
+  it('falls back field by field rather than discarding the whole block', () => {
+    const config = parseConfig({ windowBounds: { width: 900, height: 'tall', y: 40 } })
+    expect(config.windowBounds).toEqual({
+      width: 900,
+      height: DEFAULT_CONFIG.windowBounds.height,
+      x: null,
+      y: 40,
+    })
+  })
+
+  it('refuses a window with no area', () => {
+    const config = parseConfig({ windowBounds: { width: 0, height: -20 } })
+    expect(config.windowBounds.width).toBe(DEFAULT_CONFIG.windowBounds.width)
+    expect(config.windowBounds.height).toBe(DEFAULT_CONFIG.windowBounds.height)
+  })
+})
+
+describe('loadConfig and saveConfig', () => {
+  let directory: string
+
+  beforeEach(async () => {
+    directory = await mkdtemp(join(tmpdir(), 'bureau-config-'))
+  })
+
+  afterEach(async () => {
+    await rm(directory, { recursive: true, force: true })
+  })
+
+  it('returns defaults when there is no config file yet', async () => {
+    await expect(loadConfig(configFile(directory))).resolves.toEqual(DEFAULT_CONFIG)
+  })
+
+  it('returns defaults rather than throwing on a corrupt file', async () => {
+    const file = configFile(directory)
+    await writeFile(file, '{ this is not json', 'utf8')
+    await expect(loadConfig(file)).resolves.toEqual(DEFAULT_CONFIG)
+  })
+
+  it('round-trips a saved config', async () => {
+    const file = configFile(directory)
+    const config = {
+      vaultPath: join(directory, 'Bureau'),
+      windowBounds: { width: 1280, height: 800, x: 100, y: 50 },
+    }
+    await saveConfig(file, config)
+    await expect(loadConfig(file)).resolves.toEqual(config)
+  })
+
+  it('leaves no temporary file behind', async () => {
+    const file = configFile(directory)
+    await saveConfig(file, DEFAULT_CONFIG)
+    expect(await readdir(directory)).toEqual(['config.json'])
+  })
+
+  it('creates the directory if Electron has not made it yet', async () => {
+    const file = configFile(join(directory, 'userData'))
+    await saveConfig(file, DEFAULT_CONFIG)
+    await expect(loadConfig(file)).resolves.toEqual(DEFAULT_CONFIG)
+  })
+})

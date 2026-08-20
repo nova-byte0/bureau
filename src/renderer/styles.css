@@ -1,0 +1,76 @@
+:root {
+  --ground: #14120f;
+  --ink: #ece4d7;
+  --ink-quiet: #9a8f7e;
+  --rule: #2e2921;
+  --accent: #c9a227;
+
+  color-scheme: dark light;
+  font-family: ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --ground: #f7f3ec;
+    --ink: #241f18;
+    --ink-quiet: #6f6555;
+    --rule: #ded5c4;
+    --accent: #8a6d14;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--ground);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+.shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 2rem;
+  text-align: center;
+}
+
+.wordmark {
+  margin: 0;
+  font-family: ui-serif, Georgia, 'Times New Roman', serif;
+  font-size: clamp(2.5rem, 8vw, 4rem);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.tagline {
+  margin: 0 0 1.75rem;
+  color: var(--ink-quiet);
+  font-size: 0.95rem;
+  font-style: italic;
+}
+
+.status {
+  margin: 0;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--rule);
+  min-width: min(24rem, 100%);
+  color: var(--ink-quiet);
+  font-size: 0.9rem;
+}
+
+.status code {
+  font-family: ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
+  font-size: 0.85rem;
+  color: var(--accent);
+  word-break: break-all;
+}

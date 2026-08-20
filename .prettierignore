@@ -1,0 +1,8 @@
+node_modules/
+out/
+dist/
+package-lock.json
+
+# The docs are prose, deliberately wrapped, and are the point of the project.
+# A formatter does not get a vote on them.
+docs/
