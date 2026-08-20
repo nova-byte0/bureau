@@ -74,3 +74,241 @@ body {
   color: var(--accent);
   word-break: break-all;
 }
+
+/* ---- first run ---------------------------------------------------------- */
+
+.first-run {
+  border-top: 1px solid var(--rule);
+  padding-top: 1.5rem;
+  max-width: 34rem;
+}
+
+.first-run__lead {
+  margin: 0 0 0.75rem;
+  color: var(--ink-quiet);
+  font-size: 0.9rem;
+}
+
+.first-run__path {
+  margin: 0 0 1.25rem;
+}
+
+.first-run__path code {
+  font-family: ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
+  font-size: 0.85rem;
+  color: var(--accent);
+  word-break: break-all;
+}
+
+.first-run__actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+/* ---- buttons ------------------------------------------------------------ */
+
+.button {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.button--primary {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.button--quiet {
+  border: none;
+  color: var(--ink-quiet);
+  text-align: left;
+  padding: 0.35rem 0.5rem;
+}
+
+.button--quiet:hover {
+  color: var(--ink);
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-quiet);
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  background: var(--rule);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---- shell -------------------------------------------------------------- */
+
+.app {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid var(--rule);
+  flex: none;
+}
+
+.bar__title {
+  font-family: ui-serif, Georgia, 'Times New Roman', serif;
+  font-size: 0.95rem;
+}
+
+.bar__count {
+  margin-left: auto;
+  color: var(--ink-quiet);
+  font-size: 0.75rem;
+}
+
+.body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+/* ---- sidebar ------------------------------------------------------------ */
+
+.sidebar {
+  width: 260px;
+  flex: none;
+  border-right: 1px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem;
+  gap: 0.25rem;
+}
+
+.sidebar__scroll {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.sidebar__empty {
+  margin: 0.5rem;
+  color: var(--ink-quiet);
+  font-size: 0.8rem;
+}
+
+.sidebar__vault {
+  margin: 0;
+  padding: 0.5rem 0.5rem 0;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-quiet);
+  font-family: ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
+  font-size: 0.7rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+}
+
+.note-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.3rem 0.5rem;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.note:hover {
+  background: var(--rule);
+}
+
+.note--selected {
+  background: var(--rule);
+  color: var(--accent);
+}
+
+.note__title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.note__folder {
+  color: var(--ink-quiet);
+  font-size: 0.7rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- main --------------------------------------------------------------- */
+
+.main {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 2rem;
+}
+
+.main .status {
+  border: none;
+  padding-top: 0;
+  min-width: 0;
+}
+
+.note-view__title {
+  margin: 0 0 0.25rem;
+  font-family: ui-serif, Georgia, 'Times New Roman', serif;
+  font-weight: 500;
+}
+
+.note-view__path code {
+  font-family: ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
+  font-size: 0.8rem;
+  color: var(--ink-quiet);
+}

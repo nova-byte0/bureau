@@ -23,14 +23,35 @@ export interface AppConfig {
   /** Null until a vault has been chosen. */
   readonly vaultPath: string | null
   readonly windowBounds: WindowBounds
+  readonly sidebarVisible: boolean
+}
+
+/**
+ * A note as the window needs to know about it.
+ *
+ * The title is the filename for now. Once the parser lands it will come from
+ * frontmatter or the first heading, and only fall back to the filename.
+ */
+export interface VaultNote {
+  /** Absolute, and the only thing main will accept when asked to open one. */
+  readonly path: string
+  /** Vault-relative, forward slashes on every platform, for display and sorting. */
+  readonly relativePath: string
+  readonly title: string
 }
 
 /**
  * Exactly the messages the window may send to the main process.
  *
- * This list is the whole attack surface. If it starts growing quickly,
- * something is being done in the window that belongs in main.
+ * This list is the whole attack surface. Note what is missing: there is no
+ * "use this folder" that takes a path. The window can accept the suggestion or
+ * open a picker, but it cannot name a directory for main to create.
  */
 export interface BureauApi {
   readonly getConfig: () => Promise<AppConfig>
+  readonly getSuggestedVault: () => Promise<string>
+  readonly acceptSuggestedVault: () => Promise<AppConfig>
+  readonly chooseVault: () => Promise<AppConfig>
+  readonly listNotes: () => Promise<readonly VaultNote[]>
+  readonly setSidebarVisible: (visible: boolean) => Promise<void>
 }

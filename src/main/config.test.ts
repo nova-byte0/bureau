@@ -43,6 +43,15 @@ describe('parseConfig', () => {
     })
   })
 
+  it('remembers the sidebar being hidden', () => {
+    expect(parseConfig({ sidebarVisible: false }).sidebarVisible).toBe(false)
+  })
+
+  it('shows the sidebar when the setting is missing or nonsense', () => {
+    expect(parseConfig({}).sidebarVisible).toBe(true)
+    expect(parseConfig({ sidebarVisible: 'no' }).sidebarVisible).toBe(true)
+  })
+
   it('refuses a window with no area', () => {
     const config = parseConfig({ windowBounds: { width: 0, height: -20 } })
     expect(config.windowBounds.width).toBe(DEFAULT_CONFIG.windowBounds.width)
@@ -76,6 +85,7 @@ describe('loadConfig and saveConfig', () => {
     const config = {
       vaultPath: join(directory, 'Bureau'),
       windowBounds: { width: 1280, height: 800, x: 100, y: 50 },
+      sidebarVisible: false,
     }
     await saveConfig(file, config)
     await expect(loadConfig(file)).resolves.toEqual(config)

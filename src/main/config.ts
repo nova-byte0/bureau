@@ -4,7 +4,11 @@ import type { AppConfig, WindowBounds } from '../shared/types'
 
 const DEFAULT_BOUNDS: WindowBounds = { width: 1100, height: 760, x: null, y: null }
 
-export const DEFAULT_CONFIG: AppConfig = { vaultPath: null, windowBounds: DEFAULT_BOUNDS }
+export const DEFAULT_CONFIG: AppConfig = {
+  vaultPath: null,
+  windowBounds: DEFAULT_BOUNDS,
+  sidebarVisible: true,
+}
 
 /** Where the config lives, given Electron's userData directory. */
 export function configFile(userDataPath: string): string {
@@ -43,9 +47,12 @@ function parseBounds(value: unknown): WindowBounds {
 export function parseConfig(value: unknown): AppConfig {
   if (!isRecord(value)) return DEFAULT_CONFIG
   const vaultPath = value['vaultPath']
+  const sidebarVisible = value['sidebarVisible']
   return {
     vaultPath: typeof vaultPath === 'string' && vaultPath.length > 0 ? vaultPath : null,
     windowBounds: parseBounds(value['windowBounds']),
+    sidebarVisible:
+      typeof sidebarVisible === 'boolean' ? sidebarVisible : DEFAULT_CONFIG.sidebarVisible,
   }
 }
 

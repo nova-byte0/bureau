@@ -1,7 +1,9 @@
-import { BrowserWindow, app, ipcMain, session, shell } from 'electron'
+import { BrowserWindow, app, dialog, ipcMain, session, shell } from 'electron'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { AppConfig } from '../shared/types'
+import type { AppConfig, VaultNote } from '../shared/types'
 import { DEFAULT_CONFIG, configFile, loadConfig, saveConfig } from './config'
+import { ensureVault, listNotes } from './vault'
 
 /** Set by electron-vite in development, absent in a built app. */
 const devRendererUrl = process.env['ELECTRON_RENDERER_URL']
@@ -24,6 +26,7 @@ const contentSecurityPolicy = [
   isDev ? "connect-src 'self' ws:" : "connect-src 'self'",
 ].join('; ')
 
+let mainWindow: BrowserWindow | null = null
 let currentConfig: AppConfig | null = null
 let settingsFile = ''
 let pendingSave: NodeJS.Timeout | null = null
@@ -112,6 +115,11 @@ async function createWindow(config: AppConfig): Promise<void> {
     },
   })
 
+  mainWindow = window
+  window.on('closed', () => {
+    mainWindow = null
+  })
+
   window.once('ready-to-show', () => {
     window.show()
   })
@@ -139,13 +147,72 @@ async function createWindow(config: AppConfig): Promise<void> {
   }
 }
 
+/** The folder offered on first run. A suggestion, never an empty picker. */
+function suggestedVaultPath(): string {
+  return join(app.getPath('documents'), 'Bureau')
+}
+
+/**
+ * Point the app at a vault and write that down immediately.
+ *
+ * Choosing a vault is a deliberate act, so it does not wait for the debounce
+ * that window bounds use. If the app died in the next second you would still
+ * come back to the folder you picked.
+ */
+async function setVaultPath(vaultPath: string): Promise<AppConfig> {
+  await ensureVault(vaultPath)
+  currentConfig = { ...(currentConfig ?? DEFAULT_CONFIG), vaultPath }
+  await saveConfig(settingsFile, currentConfig)
+  return currentConfig
+}
+
+function registerHandlers(): void {
+  ipcMain.handle('config:get', (): AppConfig => currentConfig ?? DEFAULT_CONFIG)
+
+  ipcMain.handle('vault:suggested', (): string => suggestedVaultPath())
+
+  ipcMain.handle('vault:accept-suggested', (): Promise<AppConfig> =>
+    setVaultPath(suggestedVaultPath()),
+  )
+
+  ipcMain.handle('vault:choose', async (): Promise<AppConfig> => {
+    const current = currentConfig ?? DEFAULT_CONFIG
+    if (mainWindow === null) return current
+
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose a folder for your notes',
+      defaultPath: current.vaultPath ?? suggestedVaultPath(),
+      buttonLabel: 'Use this folder',
+      properties: ['openDirectory', 'createDirectory'],
+    })
+
+    const chosen = result.filePaths[0]
+    if (result.canceled || chosen === undefined) return current
+    return setVaultPath(chosen)
+  })
+
+  ipcMain.handle('vault:list', async (): Promise<readonly VaultNote[]> => {
+    const vaultPath = currentConfig?.vaultPath
+    if (vaultPath === undefined || vaultPath === null) return []
+    return listNotes(vaultPath)
+  })
+
+  // The window is our own code, but it is still the untrusted side of the
+  // bridge. Anything that arrives over IPC gets checked before it is stored.
+  ipcMain.handle('config:set-sidebar', (_event, visible: unknown): void => {
+    if (typeof visible !== 'boolean') return
+    currentConfig = { ...(currentConfig ?? DEFAULT_CONFIG), sidebarVisible: visible }
+    scheduleConfigSave()
+  })
+}
+
 async function start(): Promise<void> {
   applyContentSecurityPolicy()
 
   settingsFile = configFile(app.getPath('userData'))
   currentConfig = await loadConfig(settingsFile)
 
-  ipcMain.handle('config:get', (): AppConfig => currentConfig ?? DEFAULT_CONFIG)
+  registerHandlers()
 
   await createWindow(currentConfig)
 }
