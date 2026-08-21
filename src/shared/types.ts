@@ -109,6 +109,11 @@ export interface BureauApi {
    * No name is asked for: the note titles itself once you write a heading.
    */
   readonly createNote: () => Promise<VaultNote | null>
+  /**
+   * Rename a note's file. Main turns the title into a safe filename, so the
+   * window names a note, never a path. Null when refused.
+   */
+  readonly renameNote: (path: string, title: string) => Promise<VaultNote | null>
   /** Subscribe to vault changes. Returns the function that unsubscribes. */
   readonly onVaultChanged: (listener: (change: VaultChange) => void) => () => void
   /**

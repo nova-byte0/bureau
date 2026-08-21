@@ -8,6 +8,8 @@ import {
   buildIndex,
   createNote,
   ensureVault,
+  fileNameFor,
+  renameNote,
   fallbackTitle,
   indexToVaultNotes,
   isInsideVault,
@@ -483,5 +485,135 @@ describe('createNote', () => {
 
   it('returns null rather than throwing when the vault is not there', async () => {
     await expect(createNote(join(vault, 'gone'))).resolves.toBeNull()
+  })
+})
+
+describe('fileNameFor', () => {
+  it('keeps an ordinary title', () => {
+    expect(fileNameFor('Weekly review')).toBe('Weekly review.md')
+  })
+
+  it('replaces characters Windows refuses', () => {
+    expect(fileNameFor('bugs: fixed / broken?')).toBe('bugs fixed broken.md')
+  })
+
+  it('replaces a backslash, which would otherwise be a folder', () => {
+    expect(fileNameFor(`notes` + String.fromCharCode(92) + `today`)).toBe('notes today.md')
+  })
+
+  it('strips control characters', () => {
+    expect(fileNameFor('tab' + String.fromCharCode(9) + 'here')).toBe('tabhere.md')
+  })
+
+  it('collapses runs of spaces', () => {
+    expect(fileNameFor('  too    many   spaces  ')).toBe('too many spaces.md')
+  })
+
+  it('drops trailing dots, which Windows silently removes anyway', () => {
+    expect(fileNameFor('what happened...')).toBe('what happened.md')
+  })
+
+  it('keeps dots in the middle', () => {
+    expect(fileNameFor('2026-08-21.review')).toBe('2026-08-21.review.md')
+  })
+
+  it('sidesteps reserved device names', () => {
+    expect(fileNameFor('CON')).toBe('CON note.md')
+    expect(fileNameFor('lpt1')).toBe('lpt1 note.md')
+  })
+
+  it('caps a very long title', () => {
+    const name = fileNameFor('x'.repeat(400))
+    expect(name?.length).toBeLessThanOrEqual(123)
+  })
+
+  it('refuses a title with nothing usable in it', () => {
+    expect(fileNameFor('')).toBeNull()
+    expect(fileNameFor('   ')).toBeNull()
+    expect(fileNameFor('///')).toBeNull()
+  })
+})
+
+describe('renameNote', () => {
+  let vault: string
+
+  beforeEach(async () => {
+    vault = await mkdtemp(join(tmpdir(), 'bureau-rename-'))
+  })
+
+  afterEach(async () => {
+    await rm(vault, { recursive: true, force: true })
+  })
+
+  it('renames the file on disk', async () => {
+    const before = join(vault, 'Untitled.md')
+    await writeNote(before, 'contents')
+    const after = await renameNote(vault, before, 'App feedback')
+    expect(after).toBe(join(vault, 'App feedback.md'))
+    await expect(readNote(join(vault, 'App feedback.md'))).resolves.toBe('contents')
+  })
+
+  it('leaves nothing behind under the old name', async () => {
+    const before = join(vault, 'Untitled.md')
+    await writeNote(before, 'contents')
+    await renameNote(vault, before, 'Renamed')
+    expect(await readdir(vault)).toEqual(['Renamed.md'])
+  })
+
+  it('keeps the note in the folder it was already in', async () => {
+    await mkdir(join(vault, 'daily'), { recursive: true })
+    const before = join(vault, 'daily', 'Untitled.md')
+    await writeNote(before, 'contents')
+    expect(await renameNote(vault, before, 'Monday')).toBe(join(vault, 'daily', 'Monday.md'))
+  })
+
+  it('refuses when the new name is already taken, rather than overwriting', async () => {
+    await writeNote(join(vault, 'Taken.md'), 'do not lose me')
+    const before = join(vault, 'Untitled.md')
+    await writeNote(before, 'contents')
+
+    expect(await renameNote(vault, before, 'Taken')).toBeNull()
+    await expect(readNote(join(vault, 'Taken.md'))).resolves.toBe('do not lose me')
+    await expect(readNote(before)).resolves.toBe('contents')
+  })
+
+  it('does nothing when the name has not changed', async () => {
+    const before = join(vault, 'Same.md')
+    await writeNote(before, 'contents')
+    expect(await renameNote(vault, before, 'Same')).toBe(before)
+    await expect(readNote(before)).resolves.toBe('contents')
+  })
+
+  it('refuses a title that sanitises to nothing', async () => {
+    const before = join(vault, 'Untitled.md')
+    await writeNote(before, 'contents')
+    expect(await renameNote(vault, before, '   ')).toBeNull()
+    await expect(readNote(before)).resolves.toBe('contents')
+  })
+
+  it('cannot be used to move a note out of the vault', async () => {
+    const before = join(vault, 'Untitled.md')
+    await writeNote(before, 'contents')
+    expect(
+      await renameNote(
+        vault,
+        before,
+        '..' + String.fromCharCode(92) + '..' + String.fromCharCode(92) + 'escaped',
+      ),
+    ).not.toBeNull()
+    // The separators were stripped, so it stayed put under a flattened name.
+    expect(await readdir(vault)).toEqual(['.. .. escaped.md'])
+  })
+
+  it('records the new name as our own write, so the watcher stays quiet', async () => {
+    const before = join(vault, 'Untitled.md')
+    await writeNote(before, 'contents')
+    const after = await renameNote(vault, before, 'Quiet')
+    const { mtimeMs } = await stat(after ?? '')
+    expect(isOwnEcho(after ?? '', mtimeMs)).toBe(true)
+  })
+
+  it('returns null when the note is not there', async () => {
+    expect(await renameNote(vault, join(vault, 'Missing.md'), 'Anything')).toBeNull()
   })
 })

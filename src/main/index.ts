@@ -14,6 +14,7 @@ import {
   isInsideVault,
   isOwnEcho,
   readNote,
+  renameNote,
   watchVault,
   writeNote,
 } from './vault'
@@ -323,6 +324,35 @@ function registerHandlers(): void {
       title: indexed.parsed.title,
     }
   })
+
+  ipcMain.handle(
+    'note:rename',
+    async (_event, notePath: unknown, title: unknown): Promise<VaultNote | null> => {
+      if (typeof notePath !== 'string' || typeof title !== 'string') return null
+      const vaultPath = currentConfig?.vaultPath
+      if (vaultPath === undefined || vaultPath === null) return null
+      if (!isInsideVault(vaultPath, notePath)) return null
+
+      const renamed = await renameNote(vaultPath, notePath, title)
+      if (renamed === null) return null
+
+      noteIndex.delete(notePath)
+      const indexed = await indexNote(vaultPath, renamed)
+      if (indexed === null) return null
+      noteIndex.set(renamed, indexed)
+
+      // Nothing touched and nothing removed: a rename is not an edit and not a
+      // deletion. Sending either would reload the editor the user is typing in,
+      // or clear the selection they just renamed.
+      notifyVaultChanged([], [])
+
+      return {
+        path: indexed.path,
+        relativePath: indexed.relativePath,
+        title: indexed.parsed.title,
+      }
+    },
+  )
 
   // The window is our own code, but it is still the untrusted side of the
   // bridge. Anything that arrives over IPC gets checked before it is stored.

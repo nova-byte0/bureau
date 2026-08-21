@@ -1,7 +1,7 @@
 import { watch } from 'chokidar'
 import type { FSWatcher } from 'chokidar'
 import { mkdir, open, readFile, readdir, rename, stat } from 'node:fs/promises'
-import { basename, isAbsolute, join, relative, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import type { ParsedNote, VaultNote } from '../shared/types'
 import { parseNote } from './parse'
 
@@ -297,4 +297,92 @@ export function watchVault(
   })
 
   return watcher
+}
+
+/** Characters Windows refuses in a filename. Listed, not matched by pattern. */
+const ILLEGAL_IN_NAMES = new Set(['<', '>', ':', '"', '/', String.fromCharCode(92), '|', '?', '*'])
+
+/** Names Windows still reserves for devices, decades after it needed to. */
+const RESERVED_NAMES = new Set([
+  'con',
+  'prn',
+  'aux',
+  'nul',
+  ...Array.from({ length: 9 }, (_unused, i) => `com${String(i + 1)}`),
+  ...Array.from({ length: 9 }, (_unused, i) => `lpt${String(i + 1)}`),
+])
+
+/**
+ * Turn what someone typed into a filename the filesystem will accept.
+ *
+ * Null when nothing usable is left, so an empty rename does nothing rather
+ * than producing a file called ".md".
+ */
+export function fileNameFor(title: string): string | null {
+  let cleaned = ''
+  for (const character of title) {
+    const code = character.codePointAt(0) ?? 0
+    if (code < 32) continue
+    cleaned += ILLEGAL_IN_NAMES.has(character) ? ' ' : character
+  }
+
+  cleaned = cleaned
+    .split(' ')
+    .filter((part) => part !== '')
+    .join(' ')
+
+  // Windows quietly strips trailing dots and spaces, which would make the name
+  // on disk differ from the one that was typed.
+  while (cleaned.endsWith('.')) cleaned = cleaned.slice(0, -1).trimEnd()
+
+  if (cleaned === '') return null
+  if (RESERVED_NAMES.has(cleaned.toLowerCase())) cleaned = `${cleaned} note`
+
+  return `${cleaned.slice(0, 120).trimEnd()}${MARKDOWN}`
+}
+
+/**
+ * Rename a note, keeping it in the folder it was already in.
+ *
+ * Renaming a file is normally something this app only ever suggests. This is
+ * the exception the rule allows for: you asked for it, by name, about one note.
+ *
+ * Refuses rather than overwrites when the new name is taken. There is a gap
+ * between that check and the rename in which something else could create the
+ * file; nothing else is writing to this vault, and losing that race would be
+ * better than the alternative of clobbering a note.
+ */
+export async function renameNote(
+  vaultPath: string,
+  notePath: string,
+  title: string,
+): Promise<string | null> {
+  const name = fileNameFor(title)
+  if (name === null) return null
+
+  const target = join(dirname(notePath), name)
+  if (target === notePath) return notePath
+  if (!isInsideVault(vaultPath, target)) return null
+
+  try {
+    await stat(target)
+    return null
+  } catch {
+    // Nothing there, which is what we want.
+  }
+
+  try {
+    await rename(notePath, target)
+  } catch {
+    return null
+  }
+
+  try {
+    const stats = await stat(target)
+    rememberOwnWrite(target, stats.mtimeMs)
+  } catch {
+    // No suppression, so the watcher re-indexes a file we already indexed.
+  }
+
+  return target
 }

@@ -35,6 +35,9 @@ const bureau: BureauApi = {
   createNote: (): Promise<VaultNote | null> =>
     ipcRenderer.invoke('note:create') as Promise<VaultNote | null>,
 
+  renameNote: (path: string, title: string): Promise<VaultNote | null> =>
+    ipcRenderer.invoke('note:rename', path, title) as Promise<VaultNote | null>,
+
   onVaultChanged: (listener: (change: VaultChange) => void): (() => void) => {
     const handler = (_event: IpcRendererEvent, change: unknown): void => {
       listener(change as VaultChange)

@@ -18,6 +18,12 @@ function commandItems(commands: readonly Command[]): OverlayItem[] {
   }))
 }
 
+/** The filename without folder or extension — what a rename actually edits. */
+function fileStem(relativePath: string): string {
+  const name = relativePath.slice(relativePath.lastIndexOf('/') + 1)
+  return name.toLowerCase().endsWith('.md') ? name.slice(0, -3) : name
+}
+
 function noteItems(notes: readonly VaultNote[]): OverlayItem[] {
   return notes.map((note) => ({
     id: note.path,
@@ -130,6 +136,9 @@ export function App(): ReactElement {
   // fresh editor rather than leaving a buffer that disagrees with the file.
   const [reloadToken, setReloadToken] = useState(0)
   const [overlay, setOverlay] = useState<OpenOverlay>(null)
+  const [renaming, setRenaming] = useState(false)
+  const [draftName, setDraftName] = useState('')
+  const [renameFailed, setRenameFailed] = useState(false)
 
   // What has been typed but not yet written, and the timer that will write it.
   const pending = useRef<{ path: string; text: string } | null>(null)
@@ -172,6 +181,37 @@ export function App(): ReactElement {
     },
     [selected, flush],
   )
+
+  const startRename = useCallback((): void => {
+    if (selected === null) return
+    // Seeded with the filename, not the shown title: renaming changes the file,
+    // and a note whose title comes from a heading would otherwise show one
+    // thing and rename another.
+    setDraftName(fileStem(selected.relativePath))
+    setRenameFailed(false)
+    setRenaming(true)
+  }, [selected])
+
+  const cancelRename = useCallback((): void => {
+    setRenaming(false)
+    setRenameFailed(false)
+  }, [])
+
+  const commitRename = useCallback((): void => {
+    if (selected === null) return
+    const run = async (): Promise<void> => {
+      const renamed = await window.bureau.renameNote(selected.path, draftName)
+      if (renamed === null) {
+        // Name taken, or nothing usable typed. Stay open so it can be fixed.
+        setRenameFailed(true)
+        return
+      }
+      setSelected(renamed)
+      setRenaming(false)
+      setRenameFailed(false)
+    }
+    void run()
+  }, [selected, draftName])
 
   const toggleSidebar = useCallback((): void => {
     if (config === null) return
@@ -410,16 +450,50 @@ export function App(): ReactElement {
         >
           <HamburgerIcon />
         </button>
-        <span className="bar__title">{selected?.title ?? 'Bureau'}</span>
+        {selected !== null && renaming ? (
+          <input
+            className={renameFailed ? 'bar__rename bar__rename--failed' : 'bar__rename'}
+            value={draftName}
+            autoFocus
+            spellCheck={false}
+            aria-label="Note name"
+            aria-invalid={renameFailed}
+            onChange={(event) => {
+              setDraftName(event.target.value)
+              setRenameFailed(false)
+            }}
+            onBlur={cancelRename}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                commitRename()
+              } else if (event.key === 'Escape') {
+                event.preventDefault()
+                cancelRename()
+              }
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            className="bar__title"
+            disabled={selected === null}
+            title={selected === null ? undefined : 'Double-click to rename'}
+            onDoubleClick={startRename}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              startRename()
+            }}
+          >
+            {selected?.title ?? 'Bureau'}
+          </button>
+        )}
         <span className="bar__right">
           {selected !== null && saveState === 'pending' && (
             <span className="bar__save">Saving…</span>
           )}
           {selected !== null && saveState === 'clean' && <span className="bar__save">Saved</span>}
           {saveState === 'failed' && <span className="bar__save bar__save--failed">Not saved</span>}
-          <span className="bar__count">
-            {notes.length} {notes.length === 1 ? 'note' : 'notes'}
-          </span>
         </span>
       </header>
 

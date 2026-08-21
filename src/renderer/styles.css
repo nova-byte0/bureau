@@ -187,8 +187,43 @@ body {
 }
 
 .bar__title {
+  font: inherit;
   font-family: ui-serif, Georgia, 'Times New Roman', serif;
   font-size: 0.95rem;
+  padding: 0.15rem 0.4rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  cursor: default;
+  max-width: 40vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bar__title:not(:disabled):hover {
+  border-color: var(--rule);
+}
+
+.bar__rename {
+  font: inherit;
+  font-family: ui-serif, Georgia, 'Times New Roman', serif;
+  font-size: 0.95rem;
+  padding: 0.15rem 0.4rem;
+  width: min(24rem, 40vw);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+}
+
+.bar__rename:focus {
+  outline: none;
+}
+
+.bar__rename--failed {
+  border-color: #d2603f;
 }
 
 .bar__right {
@@ -205,11 +240,6 @@ body {
 
 .bar__save--failed {
   color: #d2603f;
-}
-
-.bar__count {
-  color: var(--ink-quiet);
-  font-size: 0.75rem;
 }
 
 .body {
