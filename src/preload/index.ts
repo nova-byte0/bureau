@@ -62,6 +62,9 @@ const bureau: BureauApi = {
   readNote: (path: string): Promise<string | null> =>
     ipcRenderer.invoke('note:read', path) as Promise<string | null>,
 
+  noteEditedAt: (path: string): Promise<number | null> =>
+    ipcRenderer.invoke('note:edited-at', path) as Promise<number | null>,
+
   writeNote: (path: string, text: string): Promise<boolean> =>
     ipcRenderer.invoke('note:write', path, text) as Promise<boolean>,
 

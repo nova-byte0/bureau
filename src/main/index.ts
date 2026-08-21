@@ -1,5 +1,5 @@
 import { BrowserWindow, app, dialog, ipcMain, safeStorage, session, shell } from 'electron'
-import { readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { FSWatcher } from 'chokidar'
@@ -567,6 +567,25 @@ function registerHandlers(): void {
   })
 
   ipcMain.handle('vault:snapshot', (): VaultSnapshot => vaultSnapshot())
+
+  /**
+   * When a note was last written, straight off the filesystem.
+   *
+   * Not held in the index: the index is about what notes say, and this is a
+   * fact about the file that changes every time it is saved. Reading it costs
+   * one stat, when a note is opened.
+   */
+  ipcMain.handle('note:edited-at', async (_event, notePath: unknown): Promise<number | null> => {
+    if (typeof notePath !== 'string') return null
+    const vaultPath = currentConfig?.vaultPath
+    if (vaultPath === undefined || vaultPath === null) return null
+    if (!isInsideVault(vaultPath, notePath)) return null
+    try {
+      return (await stat(notePath)).mtimeMs
+    } catch {
+      return null
+    }
+  })
 
   ipcMain.handle('note:read', async (_event, notePath: unknown): Promise<string | null> => {
     if (typeof notePath !== 'string') return null

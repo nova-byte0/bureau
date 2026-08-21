@@ -2,7 +2,7 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorState } from '@codemirror/state'
 import { EditorView, drawSelection, keymap } from '@codemirror/view'
-import { followLinks, livePreview } from './live-preview'
+import { followLinks, livePreview, setEditedAt } from './live-preview'
 import type { WikiLinkContext } from './wikilink'
 import { wikiLinkSyntax, wikiLinks } from './wikilink'
 import { useEffect, useRef } from 'react'
@@ -50,6 +50,7 @@ export function Editor({
   viewRef,
   wiki,
   startLine,
+  editedAt,
 }: {
   readonly initialText: string
   readonly onChange: (text: string) => void
@@ -68,6 +69,11 @@ export function Editor({
   readonly wiki: WikiLinkContext
   /** 1-based. Where a search result wants you to land. */
   readonly startLine?: number
+  /**
+   * When the file was last written. Null while it is unknown, which is the
+   * first moment of every note — the line simply is not drawn until we know.
+   */
+  readonly editedAt: number | null
 }): ReactElement {
   const host = useRef<HTMLDivElement | null>(null)
 
@@ -77,6 +83,7 @@ export function Editor({
   // key when a different note is opened.
   const openingText = useRef(initialText)
   const openingLine = useRef(startLine)
+  const openingEdited = useRef(editedAt)
   const notify = useRef(onChange)
   const openLink = useRef(onOpenLink)
   const wikiContext = useRef(wiki)
@@ -102,7 +109,7 @@ export function Editor({
           // The GFM base, so task lists and strikethrough are parsed rather
           // than sitting there as literal text.
           markdown({ base: markdownLanguage, extensions: [wikiLinkSyntax] }),
-          livePreview(),
+          livePreview(openingEdited.current),
           wikiLinks({
             isResolved: (target) => wikiContext.current.isResolved(target),
             follow: (target) => {
@@ -130,6 +137,11 @@ export function Editor({
       view.destroy()
     }
   }, [viewRef])
+
+  // Every save moves the modified time, and the editor is alive across saves.
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: setEditedAt.of(editedAt) })
+  }, [editedAt, viewRef])
 
   return <div className="editor" ref={host} />
 }

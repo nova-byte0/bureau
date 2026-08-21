@@ -1,4 +1,5 @@
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language'
+import { StateEffect, StateField } from '@codemirror/state'
 import type { EditorState, Extension, Range } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view'
 import type { DecorationSet, ViewUpdate } from '@codemirror/view'
@@ -121,6 +122,100 @@ export function frontMatterRange(state: EditorState): { from: number; to: number
   return null
 }
 
+/**
+ * When the open file was last written, as the filesystem reports it.
+ *
+ * A state field rather than a prop baked into the extension, because it
+ * changes while the editor is alive — every save moves it — and rebuilding the
+ * editor to tell it the time would throw away the undo history.
+ */
+export const setEditedAt = StateEffect.define<number | null>()
+
+export const editedAtField = StateField.define<number | null>({
+  create: () => null,
+  update(value, transaction) {
+    for (const effect of transaction.effects) {
+      if (effect.is(setEditedAt)) return effect.value
+    }
+    return value
+  },
+})
+
+/**
+ * The last-edited line, in the words you would use rather than a timestamp.
+ *
+ * Today and yesterday are named instead of dated, because "yesterday at 4pm"
+ * is a thing you can picture and "2026-08-20 16:12" is a thing you have to
+ * work out. Older than that and the date is the useful part; older than a
+ * year and the year is too.
+ */
+export function editedLabel(editedAt: number, now: Date): string {
+  const when = new Date(editedAt)
+  if (Number.isNaN(when.getTime())) return ''
+
+  const at = when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  const sameDay = (a: Date, b: Date): boolean =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+
+  if (sameDay(when, now)) return `Edited today at ${at}`
+
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+  if (sameDay(when, yesterday)) return `Edited yesterday at ${at}`
+
+  if (when.getFullYear() === now.getFullYear()) {
+    return `Edited ${when.toLocaleDateString([], { day: 'numeric', month: 'long' })} at ${at}`
+  }
+  return `Edited ${when.toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })}`
+}
+
+/** The line under the note's own title, or the top if it has no title. */
+export function editedAnchor(
+  state: EditorState,
+  front: { from: number; to: number } | null,
+): { at: number; side: number } | null {
+  const { doc } = state
+  let number = front === null ? 1 : doc.lineAt(front.to).number + 1
+  while (number <= doc.lines && doc.line(number).text.trim() === '') number += 1
+  if (number > doc.lines) return null
+
+  const line = doc.line(number)
+  // Under the heading when there is one, above the first line when there is
+  // not. Either way it reads as the note's own subtitle rather than as a
+  // banner bolted to the top of the window.
+  if (/^#{1,6}\s/.test(line.text)) return { at: line.to, side: 1 }
+  return { at: line.from, side: -1 }
+}
+
+/** Drawn, never written. The file says nothing about when it was edited. */
+class EditedWidget extends WidgetType {
+  readonly label: string
+
+  constructor(label: string) {
+    super()
+    this.label = label
+  }
+
+  override eq(other: EditedWidget): boolean {
+    return other.label === this.label
+  }
+
+  override toDOM(): HTMLElement {
+    const line = document.createElement('div')
+    line.className = 'cm-md-edited'
+    line.textContent = this.label
+    // Not part of the text, so not part of what a screen reader reads out as
+    // the note, and never something a selection can pick up.
+    line.setAttribute('aria-hidden', 'true')
+    return line
+  }
+
+  override ignoreEvent(): boolean {
+    return true
+  }
+}
+
 /** Lines the selection touches, which keep showing their raw markdown. */
 function activeLines(state: EditorState): Set<number> {
   const lines = new Set<number>()
@@ -170,18 +265,50 @@ export function decorationsFor(state: EditorState, from: number, to: number): Ra
     }
   }
 
-  // Before anything the tree says: frontmatter is metadata, not prose, and is
-  // drawn small and quiet rather than as the heading markdown mistook it for.
+  /*
+   * Before anything the tree says: frontmatter is metadata, not prose.
+   *
+   * Hidden while you are writing, revealed the moment the cursor goes into it
+   * — the same rule every other piece of syntax in this file follows, and the
+   * one a day of use settled. It makes the note's own title the top of the
+   * note, which is what a note looks like everywhere else.
+   */
   const front = frontMatterRange(state)
+  const hidden = front !== null && !touched(front.from, front.to) ? front : null
   if (front !== null && front.from < to && front.to > from) {
-    decorateLines(front.from, front.to, 'cm-md-front-line')
-    found.push(Decoration.mark({ class: 'cm-md-front' }).range(front.from, front.to))
+    if (hidden === null) {
+      decorateLines(front.from, front.to, 'cm-md-front-line')
+      found.push(Decoration.mark({ class: 'cm-md-front' }).range(front.from, front.to))
+    } else {
+      found.push(Decoration.replace({ block: true }).range(front.from, front.to))
+    }
+  }
+
+  // When the file was last written, drawn under the note's own heading. The
+  // field is optional so that a state built without it — every test of
+  // everything else here — still works.
+  const editedAt = state.field(editedAtField, false) ?? null
+  if (editedAt !== null) {
+    const spot = editedAnchor(state, front)
+    if (spot !== null && spot.at >= from && spot.at <= to) {
+      found.push(
+        Decoration.widget({
+          widget: new EditedWidget(editedLabel(editedAt, new Date())),
+          block: true,
+          side: spot.side,
+        }).range(spot.at),
+      )
+    }
   }
 
   syntaxTree(state).iterate({
     from,
     to,
     enter: (node) => {
+      // Nothing inside hidden frontmatter needs decorating, and a widget
+      // inside a replaced block is a decoration nobody can see or reach.
+      if (hidden !== null && node.from >= hidden.from && node.to <= hidden.to) return false
+
       if (node.name === 'Blockquote') {
         decorateLines(node.from, node.to, 'cm-md-quote')
         return
@@ -239,7 +366,12 @@ class LivePreviewPlugin {
   update(update: ViewUpdate): void {
     // Selection matters as much as the text: moving the cursor onto a line is
     // what reveals its markdown again.
-    if (update.docChanged || update.selectionSet || update.viewportChanged) {
+    if (
+      update.docChanged ||
+      update.selectionSet ||
+      update.viewportChanged ||
+      update.state.field(editedAtField, false) !== update.startState.field(editedAtField, false)
+    ) {
       this.decorations = buildDecorations(update.view)
     }
   }
@@ -298,10 +430,21 @@ const livePreviewTheme = EditorView.theme({
   '.cm-md-front-line': {
     lineHeight: '1.45',
   },
+  '.cm-md-edited': {
+    fontSize: '0.72em',
+    color: 'var(--ink-quiet)',
+    marginTop: '-0.35em',
+    marginBottom: '0.9em',
+  },
 })
 
-export function livePreview(): Extension {
-  return [syntaxHighlighting(markdownHighlight), livePreviewPlugin, livePreviewTheme]
+export function livePreview(editedAt: number | null): Extension {
+  return [
+    editedAtField.init(() => editedAt),
+    syntaxHighlighting(markdownHighlight),
+    livePreviewPlugin,
+    livePreviewTheme,
+  ]
 }
 
 /**

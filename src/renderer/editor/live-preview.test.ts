@@ -2,7 +2,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import { decorationsFor, frontMatterRange, urlAt } from './live-preview'
+import { decorationsFor, editedAnchor, editedLabel, frontMatterRange, urlAt } from './live-preview'
 
 /**
  * These run without a browser. An EditorState parses markdown perfectly well on
@@ -294,5 +294,106 @@ describe('frontmatter', () => {
   it('handles an empty block, which is still a block', () => {
     const range = frontMatterRange(stateFor(['---', '---', '', 'text'].join('\n')))
     expect(range).toEqual({ from: 0, to: 7 })
+  })
+})
+
+describe('frontmatter, once you are not in it', () => {
+  const note = ['---', "event: 'google:abc'", '---', '', '# A meeting', '', 'text'].join('\n')
+
+  it('is hidden while you are writing somewhere else', () => {
+    const away = note.indexOf('text')
+    const hiddenRanges = replaced(note, away).map((range) => range.text)
+    expect(hiddenRanges).toContain(['---', "event: 'google:abc'", '---'].join('\n'))
+  })
+
+  it('comes back the moment the cursor is in it', () => {
+    expect(replaced(note, 5).map((range) => range.text)).not.toContain(
+      ['---', "event: 'google:abc'", '---'].join('\n'),
+    )
+    expect(lineClasses(note, 5)).toContain('cm-md-front-line')
+  })
+
+  it('is reachable at the very top of the document, so the cursor cannot be trapped', () => {
+    expect(lineClasses(note, 0)).toContain('cm-md-front-line')
+  })
+
+  it('leaves the rest of the note decorated as usual', () => {
+    const away = note.indexOf('text')
+    // The heading's `# ` is still hidden, which is the ordinary rule at work.
+    expect(replaced(note, away).map((range) => range.text)).toContain('# ')
+  })
+})
+
+describe('editedLabel', () => {
+  const now = new Date(2026, 7, 21, 16, 30)
+
+  it('names today rather than dating it', () => {
+    expect(editedLabel(new Date(2026, 7, 21, 9, 5).getTime(), now)).toMatch(/^Edited today at /)
+  })
+
+  it('names yesterday', () => {
+    expect(editedLabel(new Date(2026, 7, 20, 22, 0).getTime(), now)).toMatch(
+      /^Edited yesterday at /,
+    )
+  })
+
+  it('dates anything older in the same year, without the year', () => {
+    const label = editedLabel(new Date(2026, 6, 4, 11, 0).getTime(), now)
+    expect(label).toContain('4')
+    expect(label).not.toContain('2026')
+  })
+
+  it('gives the year once it is a different one', () => {
+    expect(editedLabel(new Date(2025, 2, 3, 11, 0).getTime(), now)).toContain('2025')
+  })
+
+  it('crosses the new year without calling January yesterday', () => {
+    const newYear = new Date(2026, 0, 1, 9, 0)
+    expect(editedLabel(new Date(2025, 11, 31, 23, 0).getTime(), newYear)).toMatch(
+      /^Edited yesterday at /,
+    )
+  })
+
+  it('says nothing at all for a time it cannot read', () => {
+    expect(editedLabel(Number.NaN, now)).toBe('')
+  })
+})
+
+describe('editedAnchor', () => {
+  const anchorFor = (doc: string): { at: number; side: number } | null => {
+    const state = stateFor(doc)
+    return editedAnchor(state, frontMatterRange(state))
+  }
+
+  it('sits under the note title', () => {
+    const doc = ['# A meeting', '', 'text'].join('\n')
+    expect(anchorFor(doc)).toEqual({ at: '# A meeting'.length, side: 1 })
+  })
+
+  it('sits under the title even with frontmatter above it', () => {
+    const doc = ['---', "event: 'x'", '---', '', '# A meeting', ''].join('\n')
+    const at = doc.indexOf('# A meeting') + '# A meeting'.length
+    expect(anchorFor(doc)).toEqual({ at, side: 1 })
+  })
+
+  it('goes above the first line when the note has no title', () => {
+    expect(anchorFor(['just some text', 'and more'].join('\n'))).toEqual({ at: 0, side: -1 })
+  })
+
+  it('skips the blank lines a template leaves behind', () => {
+    const doc = ['', '', '# A meeting'].join('\n')
+    expect(anchorFor(doc)?.side).toBe(1)
+  })
+
+  it('is not drawn at all in an empty note', () => {
+    expect(anchorFor('')).toBeNull()
+  })
+
+  it('is not drawn in a note that is only frontmatter', () => {
+    expect(anchorFor(['---', "event: 'x'", '---'].join('\n'))).toBeNull()
+  })
+
+  it('does not mistake a hash without a space for a heading', () => {
+    expect(anchorFor('#notaheading')).toEqual({ at: 0, side: -1 })
   })
 })

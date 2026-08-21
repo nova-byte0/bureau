@@ -262,6 +262,12 @@ export interface BureauApi {
   readonly getGraph: () => Promise<VaultGraph>
   /** Null when the note cannot be read, or is not inside the vault. */
   readonly readNote: (path: string) => Promise<string | null>
+  /**
+   * When the file was last written, as epoch milliseconds. Asked for
+   * separately from the text because it changes on every save, while the text
+   * in the editor is already known.
+   */
+  readonly noteEditedAt: (path: string) => Promise<number | null>
   /** False when the write was refused or failed. Never throws at the window. */
   readonly writeNote: (path: string, text: string) => Promise<boolean>
   /**

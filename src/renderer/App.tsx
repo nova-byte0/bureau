@@ -78,6 +78,9 @@ export function App(): ReactElement {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<readonly SearchResult[]>([])
   const [startLine, setStartLine] = useState<number | undefined>(undefined)
+  // When the open note was last written. Null until asked, and asked again
+  // after every save, because saving is what changes it.
+  const [editedAt, setEditedAt] = useState<number | null>(null)
   const [tags, setTags] = useState<readonly TagCount[]>([])
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [tagged, setTagged] = useState<readonly VaultNote[]>([])
@@ -119,6 +122,9 @@ export function App(): ReactElement {
     pending.current = null
     const written = await window.bureau.writeNote(outstanding.path, outstanding.text)
     setSaveState(written ? 'clean' : 'failed')
+    // Saving is what moves the modified time, so it is the moment to ask for
+    // it again rather than leaving the line under the title saying yesterday.
+    if (written) setEditedAt(await window.bureau.noteEditedAt(outstanding.path))
   }, [])
 
   const handleChange = useCallback(
@@ -557,8 +563,13 @@ export function App(): ReactElement {
     if (selected === null) return
     let cancelled = false
     const load = async (): Promise<void> => {
-      const contents = await window.bureau.readNote(selected.path)
-      if (!cancelled) setText(contents ?? '')
+      const [contents, edited] = await Promise.all([
+        window.bureau.readNote(selected.path),
+        window.bureau.noteEditedAt(selected.path),
+      ])
+      if (cancelled) return
+      setText(contents ?? '')
+      setEditedAt(edited)
     }
     void load()
     return () => {
@@ -865,6 +876,7 @@ export function App(): ReactElement {
               viewRef={editorView}
               wiki={wiki}
               startLine={startLine}
+              editedAt={editedAt}
             />
           )}
         </section>
