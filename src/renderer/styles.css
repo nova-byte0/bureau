@@ -335,3 +335,106 @@ body {
   font-size: 0.8rem;
   color: var(--ink-quiet);
 }
+
+/* ---- overlays ----------------------------------------------------------- */
+
+.overlay-backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 12vh;
+  background: rgb(0 0 0 / 35%);
+  backdrop-filter: blur(2px);
+}
+
+.overlay {
+  width: min(34rem, calc(100vw - 3rem));
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 35%);
+  overflow: hidden;
+}
+
+.overlay__input {
+  font: inherit;
+  font-size: 1rem;
+  padding: 0.85rem 1rem;
+  border: none;
+  border-bottom: 1px solid var(--rule);
+  background: transparent;
+  color: var(--ink);
+}
+
+.overlay__input:focus {
+  outline: none;
+}
+
+.overlay__input::placeholder {
+  color: var(--ink-quiet);
+}
+
+.overlay__empty {
+  margin: 0;
+  padding: 1rem;
+  color: var(--ink-quiet);
+  font-size: 0.85rem;
+}
+
+.overlay__results {
+  list-style: none;
+  margin: 0;
+  padding: 0.35rem;
+  overflow-y: auto;
+}
+
+.overlay__row {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  width: 100%;
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  padding: 0.45rem 0.65rem;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.overlay__row--active {
+  background: var(--rule);
+}
+
+.overlay__label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.overlay__hit {
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.overlay__hint {
+  flex: none;
+  max-width: 45%;
+  color: var(--ink-quiet);
+  font-size: 0.72rem;
+  font-family: ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+}

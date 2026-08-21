@@ -6,6 +6,7 @@ import type { FSWatcher } from 'chokidar'
 import { stat } from 'node:fs/promises'
 import {
   buildIndex,
+  createNote,
   ensureVault,
   fallbackTitle,
   indexToVaultNotes,
@@ -428,4 +429,59 @@ describe('watchVault', () => {
     await settle(() => touched.includes(noticed))
     expect(touched).not.toContain(hidden)
   }, 15000)
+})
+
+describe('createNote', () => {
+  let vault: string
+
+  beforeEach(async () => {
+    vault = await mkdtemp(join(tmpdir(), 'bureau-create-'))
+  })
+
+  afterEach(async () => {
+    await rm(vault, { recursive: true, force: true })
+  })
+
+  it('creates an untitled note without asking for a name', async () => {
+    const created = await createNote(vault)
+    expect(created).toBe(join(vault, 'Untitled.md'))
+  })
+
+  it('creates an empty note, not a templated one', async () => {
+    const created = await createNote(vault)
+    await expect(readNote(created ?? '')).resolves.toBe('')
+  })
+
+  it('steps aside for a name already taken', async () => {
+    await createNote(vault)
+    expect(await createNote(vault)).toBe(join(vault, 'Untitled 2.md'))
+    expect(await createNote(vault)).toBe(join(vault, 'Untitled 3.md'))
+  })
+
+  it('steps aside for a name taken by something it did not create', async () => {
+    await writeFile(join(vault, 'Untitled.md'), 'yours', 'utf8')
+    expect(await createNote(vault)).toBe(join(vault, 'Untitled 2.md'))
+  })
+
+  it('never overwrites what is already there', async () => {
+    await writeFile(join(vault, 'Untitled.md'), 'precious', 'utf8')
+    await createNote(vault)
+    await expect(readNote(join(vault, 'Untitled.md'))).resolves.toBe('precious')
+  })
+
+  it('shows up in a scan of the vault', async () => {
+    await createNote(vault)
+    const notes = await scanNotes(vault)
+    expect(notes.map((note) => note.title)).toEqual(['Untitled'])
+  })
+
+  it('records the new file as our own write, so the watcher stays quiet', async () => {
+    const created = await createNote(vault)
+    const { mtimeMs } = await stat(created ?? '')
+    expect(isOwnEcho(created ?? '', mtimeMs)).toBe(true)
+  })
+
+  it('returns null rather than throwing when the vault is not there', async () => {
+    await expect(createNote(join(vault, 'gone'))).resolves.toBeNull()
+  })
 })

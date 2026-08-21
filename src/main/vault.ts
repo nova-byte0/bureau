@@ -109,7 +109,7 @@ export async function writeNote(notePath: string, text: string): Promise<void> {
 
   try {
     const stats = await stat(notePath)
-    ownWrites.set(notePath, stats.mtimeMs)
+    rememberOwnWrite(notePath, stats.mtimeMs)
   } catch {
     // If it cannot be stat'd we simply do not suppress the echo, and the note
     // gets re-parsed for nothing. Harmless.
@@ -183,13 +183,72 @@ export function indexToVaultNotes(index: ReadonlyMap<string, IndexedNote>): Vaul
  * haunted. Matching on the exact mtime means a genuine external edit a moment
  * later has a different time and is not suppressed.
  */
-const ownWrites = new Map<string, number>()
+const ownWrites = new Map<string, number[]>()
+
+/**
+ * How many recent writes per note to remember.
+ *
+ * One is not enough. Creating a note and immediately typing in it produces two
+ * writes before the first watcher event has even arrived, and remembering only
+ * the latest would let the earlier event through — which would reload the
+ * editor out from under the cursor.
+ */
+const OWN_WRITE_MEMORY = 8
+
+function rememberOwnWrite(notePath: string, mtimeMs: number): void {
+  const times = ownWrites.get(notePath) ?? []
+  times.push(mtimeMs)
+  if (times.length > OWN_WRITE_MEMORY) times.splice(0, times.length - OWN_WRITE_MEMORY)
+  ownWrites.set(notePath, times)
+}
 
 /** Was this exact version written by us? Asking consumes the record. */
 export function isOwnEcho(notePath: string, mtimeMs: number): boolean {
-  if (ownWrites.get(notePath) !== mtimeMs) return false
-  ownWrites.delete(notePath)
+  const times = ownWrites.get(notePath)
+  if (times === undefined) return false
+
+  const at = times.indexOf(mtimeMs)
+  if (at === -1) return false
+
+  // Drop this one and anything older: watcher events do not arrive out of order.
+  times.splice(0, at + 1)
+  if (times.length === 0) ownWrites.delete(notePath)
   return true
+}
+
+function isAlreadyThere(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'EEXIST'
+}
+
+/**
+ * Create an empty note under a name nothing else is using.
+ *
+ * No name is asked for, because capture is one keystroke and no decision. The
+ * note titles itself the moment you write a heading in it, and the index picks
+ * that up on the next save. Untitled.md, then Untitled 2.md, and so on.
+ */
+export async function createNote(vaultPath: string, baseName = 'Untitled'): Promise<string | null> {
+  for (let n = 1; n <= 999; n += 1) {
+    const name = n === 1 ? `${baseName}${MARKDOWN}` : `${baseName} ${n}${MARKDOWN}`
+    const full = join(vaultPath, name)
+    try {
+      // 'wx' fails when the file exists, so the check and the create are one
+      // step and cannot race another writer.
+      const handle = await open(full, 'wx')
+      await handle.close()
+      try {
+        const stats = await stat(full)
+        rememberOwnWrite(full, stats.mtimeMs)
+      } catch {
+        // No suppression, so the watcher re-indexes a file we already indexed.
+      }
+      return full
+    } catch (error) {
+      if (isAlreadyThere(error)) continue
+      return null
+    }
+  }
+  return null
 }
 
 function isHidden(vaultPath: string, candidate: string): boolean {

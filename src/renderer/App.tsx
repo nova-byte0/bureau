@@ -1,9 +1,30 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { AppConfig, VaultNote } from '../shared/types'
+import type { Command } from './commands'
+import { formatHotkey, hotkeyMatches } from './commands'
 import { Editor } from './editor/Editor'
+import { Overlay } from './overlays/Overlay'
+import type { OverlayItem } from './overlays/Overlay'
 
 type SaveState = 'clean' | 'pending' | 'failed'
+type OpenOverlay = 'palette' | 'switcher' | null
+
+function commandItems(commands: readonly Command[]): OverlayItem[] {
+  return commands.map((command) => ({
+    id: command.id,
+    label: command.label,
+    hint: command.hotkey === undefined ? undefined : formatHotkey(command.hotkey),
+  }))
+}
+
+function noteItems(notes: readonly VaultNote[]): OverlayItem[] {
+  return notes.map((note) => ({
+    id: note.path,
+    label: note.title,
+    hint: note.relativePath,
+  }))
+}
 
 const SAVE_DEBOUNCE_MS = 500
 
@@ -108,6 +129,7 @@ export function App(): ReactElement {
   // Bumped when the open note changed on disk, to force a fresh read and a
   // fresh editor rather than leaving a buffer that disagrees with the file.
   const [reloadToken, setReloadToken] = useState(0)
+  const [overlay, setOverlay] = useState<OpenOverlay>(null)
 
   // What has been typed but not yet written, and the timer that will write it.
   const pending = useRef<{ path: string; text: string } | null>(null)
@@ -149,6 +171,64 @@ export function App(): ReactElement {
       })
     },
     [selected, flush],
+  )
+
+  const toggleSidebar = useCallback((): void => {
+    if (config === null) return
+    const next = !config.sidebarVisible
+    setConfig({ ...config, sidebarVisible: next })
+    void window.bureau.setSidebarVisible(next)
+  }, [config])
+
+  /**
+   * Capture is one keystroke and no decision: no name is asked for and no
+   * folder is chosen. The note titles itself once you write a heading in it.
+   */
+  const newNote = useCallback((): void => {
+    const run = async (): Promise<void> => {
+      await flush()
+      const created = await window.bureau.createNote()
+      if (created === null) return
+      setText(null)
+      setSelected(created)
+    }
+    void run()
+  }, [flush])
+
+  const commands = useMemo<readonly Command[]>(
+    () => [
+      { id: 'note.new', label: 'New note', hotkey: { key: 'n', ctrl: true }, run: newNote },
+      {
+        id: 'note.open',
+        label: 'Open note…',
+        hotkey: { key: 'o', ctrl: true },
+        run: () => {
+          setOverlay('switcher')
+        },
+      },
+      {
+        id: 'palette.open',
+        label: 'Command palette',
+        hotkey: { key: 'p', ctrl: true },
+        run: () => {
+          setOverlay('palette')
+        },
+      },
+      {
+        id: 'sidebar.toggle',
+        label: 'Toggle notes sidebar',
+        hotkey: { key: 'b', ctrl: true },
+        run: toggleSidebar,
+      },
+      {
+        id: 'vault.change',
+        label: 'Change vault folder…',
+        run: () => {
+          void window.bureau.chooseVault().then(setConfig)
+        },
+      },
+    ],
+    [newNote, toggleSidebar],
   )
 
   useEffect(() => {
@@ -246,6 +326,53 @@ export function App(): ReactElement {
     })
   }, [flush])
 
+  // Capture phase, so a binding still works while CodeMirror has the keyboard.
+  useEffect(() => {
+    if (vaultPath === null) return
+
+    const onKeyDown = (event: KeyboardEvent): void => {
+      for (const command of commands) {
+        if (command.hotkey === undefined) continue
+        if (!hotkeyMatches(event, command.hotkey)) continue
+        event.preventDefault()
+        event.stopPropagation()
+        command.run()
+        return
+      }
+    }
+
+    window.addEventListener('keydown', onKeyDown, { capture: true })
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, { capture: true })
+    }
+  }, [commands, vaultPath])
+
+  const overlayItems = useMemo<readonly OverlayItem[]>(() => {
+    // oxlint follows commands -> newNote -> flush -> pending.current and calls
+    // this a ref read during render. It is not: reading an array that holds a
+    // function which would later read a ref dereferences nothing. Confirmed by
+    // taking flush() out of that chain, which silences the rule on its own.
+    // oxlint-disable-next-line react/refs
+    if (overlay === 'palette') return commandItems(commands)
+    if (overlay === 'switcher') return noteItems(notes)
+    return []
+  }, [overlay, commands, notes])
+
+  const pickFromOverlay = useCallback(
+    (id: string): void => {
+      const wasPalette = overlay === 'palette'
+      setOverlay(null)
+      if (wasPalette) {
+        // A command may open the other overlay; that runs after this closes it.
+        commands.find((command) => command.id === id)?.run()
+        return
+      }
+      const note = notes.find((entry) => entry.path === id)
+      if (note !== undefined) selectNote(note)
+    },
+    [overlay, commands, notes, selectNote],
+  )
+
   if (config === null) {
     return (
       <main className="shell">
@@ -276,11 +403,7 @@ export function App(): ReactElement {
         <button
           type="button"
           className="icon-button"
-          onClick={() => {
-            const next = !sidebarVisible
-            setConfig({ ...config, sidebarVisible: next })
-            void window.bureau.setSidebarVisible(next)
-          }}
+          onClick={toggleSidebar}
           aria-expanded={sidebarVisible}
           aria-controls="notes-sidebar"
           aria-label={sidebarVisible ? 'Hide notes' : 'Show notes'}
@@ -339,6 +462,18 @@ export function App(): ReactElement {
           )}
         </section>
       </div>
+
+      {overlay !== null && (
+        <Overlay
+          placeholder={overlay === 'palette' ? 'Type a command…' : 'Open a note…'}
+          emptyMessage={overlay === 'palette' ? 'No such command.' : 'No note matches.'}
+          items={overlayItems}
+          onPick={pickFromOverlay}
+          onClose={() => {
+            setOverlay(null)
+          }}
+        />
+      )}
     </div>
   )
 }

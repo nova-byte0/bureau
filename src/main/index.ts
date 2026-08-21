@@ -7,6 +7,7 @@ import { DEFAULT_CONFIG, configFile, loadConfig, saveConfig } from './config'
 import type { IndexedNote } from './vault'
 import {
   buildIndex,
+  createNote,
   ensureVault,
   indexNote,
   indexToVaultNotes,
@@ -303,6 +304,25 @@ function registerHandlers(): void {
       }
     },
   )
+
+  ipcMain.handle('note:create', async (): Promise<VaultNote | null> => {
+    const vaultPath = currentConfig?.vaultPath
+    if (vaultPath === undefined || vaultPath === null) return null
+
+    const created = await createNote(vaultPath)
+    if (created === null) return null
+
+    const indexed = await indexNote(vaultPath, created)
+    if (indexed === null) return null
+
+    noteIndex.set(created, indexed)
+    notifyVaultChanged([created], [])
+    return {
+      path: indexed.path,
+      relativePath: indexed.relativePath,
+      title: indexed.parsed.title,
+    }
+  })
 
   // The window is our own code, but it is still the untrusted side of the
   // bridge. Anything that arrives over IPC gets checked before it is stored.

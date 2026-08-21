@@ -104,6 +104,11 @@ export interface BureauApi {
   readonly readNote: (path: string) => Promise<string | null>
   /** False when the write was refused or failed. Never throws at the window. */
   readonly writeNote: (path: string, text: string) => Promise<boolean>
+  /**
+   * Make an empty note under a name nothing else is using, and return it.
+   * No name is asked for: the note titles itself once you write a heading.
+   */
+  readonly createNote: () => Promise<VaultNote | null>
   /** Subscribe to vault changes. Returns the function that unsubscribes. */
   readonly onVaultChanged: (listener: (change: VaultChange) => void) => () => void
   /**
