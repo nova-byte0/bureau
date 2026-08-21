@@ -1,0 +1,92 @@
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
+import { markdown } from '@codemirror/lang-markdown'
+import { EditorState } from '@codemirror/state'
+import { EditorView, drawSelection, keymap } from '@codemirror/view'
+import { useEffect, useRef } from 'react'
+import type { ReactElement } from 'react'
+
+/**
+ * CodeMirror paints itself with injected <style> elements rather than our
+ * stylesheet, which is why the Content-Security-Policy allows inline styles.
+ * Colours come from the same custom properties as the rest of the window, so
+ * the editor follows the light and dark palettes without knowing about them.
+ */
+const bureauTheme = EditorView.theme({
+  '&': {
+    height: '100%',
+    color: 'var(--ink)',
+    backgroundColor: 'transparent',
+  },
+  '&.cm-focused': { outline: 'none' },
+  '.cm-scroller': {
+    fontFamily: "ui-serif, Georgia, 'Times New Roman', serif",
+    fontSize: '1.02rem',
+    lineHeight: '1.7',
+    overflow: 'auto',
+  },
+  '.cm-content': {
+    // The tall bottom padding keeps the line you are writing away from the
+    // bottom edge of the window instead of pinned to it.
+    padding: '0.5rem 0 40vh',
+    maxWidth: '42rem',
+    caretColor: 'var(--accent)',
+  },
+  '.cm-cursor, .cm-dropCursor': {
+    borderLeftColor: 'var(--accent)',
+    borderLeftWidth: '2px',
+  },
+  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
+    backgroundColor: 'var(--rule)',
+  },
+})
+
+export function Editor({
+  initialText,
+  onChange,
+}: {
+  readonly initialText: string
+  readonly onChange: (text: string) => void
+}): ReactElement {
+  const host = useRef<HTMLDivElement | null>(null)
+
+  // Held in refs on purpose. Once the view exists it owns the document, and
+  // the callback may change identity between renders without the editor
+  // needing to be torn down and rebuilt. App remounts this component with a
+  // key when a different note is opened.
+  const openingText = useRef(initialText)
+  const notify = useRef(onChange)
+
+  useEffect(() => {
+    notify.current = onChange
+  }, [onChange])
+
+  useEffect(() => {
+    const parent = host.current
+    if (parent === null) return
+
+    const view = new EditorView({
+      parent,
+      state: EditorState.create({
+        doc: openingText.current,
+        extensions: [
+          history(),
+          drawSelection(),
+          EditorView.lineWrapping,
+          markdown(),
+          keymap.of([...defaultKeymap, ...historyKeymap]),
+          bureauTheme,
+          EditorView.updateListener.of((update) => {
+            if (update.docChanged) notify.current(update.state.doc.toString())
+          }),
+        ],
+      }),
+    })
+    view.focus()
+
+    return () => {
+      view.destroy()
+    }
+  }, [])
+
+  return <div className="editor" ref={host} />
+}

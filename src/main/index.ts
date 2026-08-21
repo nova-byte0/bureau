@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { AppConfig, VaultNote } from '../shared/types'
 import { DEFAULT_CONFIG, configFile, loadConfig, saveConfig } from './config'
-import { ensureVault, listNotes } from './vault'
+import { ensureVault, isInsideVault, listNotes, readNote, writeNote } from './vault'
 
 /** Set by electron-vite in development, absent in a built app. */
 const devRendererUrl = process.env['ELECTRON_RENDERER_URL']
@@ -196,6 +196,34 @@ function registerHandlers(): void {
     if (vaultPath === undefined || vaultPath === null) return []
     return listNotes(vaultPath)
   })
+
+  ipcMain.handle('note:read', async (_event, notePath: unknown): Promise<string | null> => {
+    if (typeof notePath !== 'string') return null
+    const vaultPath = currentConfig?.vaultPath
+    if (vaultPath === undefined || vaultPath === null) return null
+    if (!isInsideVault(vaultPath, notePath)) return null
+    return readNote(notePath)
+  })
+
+  ipcMain.handle(
+    'note:write',
+    async (_event, notePath: unknown, text: unknown): Promise<boolean> => {
+      if (typeof notePath !== 'string' || typeof text !== 'string') return false
+      const vaultPath = currentConfig?.vaultPath
+      if (vaultPath === undefined || vaultPath === null) return false
+      // Two locks on the same door: inside the vault, and a markdown file.
+      if (!isInsideVault(vaultPath, notePath)) return false
+      if (!notePath.toLowerCase().endsWith('.md')) return false
+      try {
+        await writeNote(notePath, text)
+        return true
+      } catch {
+        // A disk that is full or a file that has gone read-only is reported
+        // back to the window, never thrown across the bridge.
+        return false
+      }
+    },
+  )
 
   // The window is our own code, but it is still the untrusted side of the
   // bridge. Anything that arrives over IPC gets checked before it is stored.

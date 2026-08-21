@@ -1,5 +1,5 @@
-import { mkdir, readdir } from 'node:fs/promises'
-import { join, relative, sep } from 'node:path'
+import { mkdir, open, readFile, readdir, rename } from 'node:fs/promises'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import type { VaultNote } from '../shared/types'
 
 const MARKDOWN = '.md'
@@ -52,4 +52,54 @@ export async function listNotes(vaultPath: string): Promise<VaultNote[]> {
   await collect(vaultPath, vaultPath, found)
   found.sort((a, b) => a.relativePath.localeCompare(b.relativePath))
   return found
+}
+
+/**
+ * Is this path actually inside the vault?
+ *
+ * Every path the window names is checked against this before anything is read
+ * or written. The window is our own code, but it is the untrusted side of the
+ * bridge, and "open the file at this path" is exactly the message you do not
+ * want to take on trust. A relative path that starts with `..`, or one that is
+ * still absolute after relative() (a different drive on Windows), is outside.
+ */
+export function isInsideVault(vaultPath: string, candidate: string): boolean {
+  const rel = relative(vaultPath, candidate)
+  if (rel === '') return false
+  if (isAbsolute(rel)) return false
+  return rel !== '..' && !rel.startsWith(`..${sep}`)
+}
+
+/** The text of a note, or null if it cannot be read. */
+export async function readNote(notePath: string): Promise<string | null> {
+  try {
+    return await readFile(notePath, 'utf8')
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Write a note by writing a temporary file, forcing it to disk, and renaming
+ * it over the original.
+ *
+ * The rename is atomic on both Windows and POSIX, so a crash leaves either the
+ * whole old note or the whole new one. The sync before it matters as much: a
+ * rename that completes while the contents are still in a write cache would
+ * survive a power cut as a note full of nothing, which is the single worst bug
+ * a notes app can have. Writing in place risks exactly that.
+ *
+ * A crash between the two steps leaves a stray `.tmp` file, which is harmless:
+ * the scan only collects `.md`.
+ */
+export async function writeNote(notePath: string, text: string): Promise<void> {
+  const temporary = `${notePath}.tmp`
+  const handle = await open(temporary, 'w')
+  try {
+    await handle.writeFile(text, 'utf8')
+    await handle.sync()
+  } finally {
+    await handle.close()
+  }
+  await rename(temporary, notePath)
 }

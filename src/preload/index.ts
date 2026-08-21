@@ -24,6 +24,12 @@ const bureau: BureauApi = {
 
   setSidebarVisible: (visible: boolean): Promise<void> =>
     ipcRenderer.invoke('config:set-sidebar', visible) as Promise<void>,
+
+  readNote: (path: string): Promise<string | null> =>
+    ipcRenderer.invoke('note:read', path) as Promise<string | null>,
+
+  writeNote: (path: string, text: string): Promise<boolean> =>
+    ipcRenderer.invoke('note:write', path, text) as Promise<boolean>,
 }
 
 contextBridge.exposeInMainWorld('bureau', bureau)

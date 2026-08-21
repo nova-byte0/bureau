@@ -54,4 +54,8 @@ export interface BureauApi {
   readonly chooseVault: () => Promise<AppConfig>
   readonly listNotes: () => Promise<readonly VaultNote[]>
   readonly setSidebarVisible: (visible: boolean) => Promise<void>
+  /** Null when the note cannot be read, or is not inside the vault. */
+  readonly readNote: (path: string) => Promise<string | null>
+  /** False when the write was refused or failed. Never throws at the window. */
+  readonly writeNote: (path: string, text: string) => Promise<boolean>
 }

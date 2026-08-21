@@ -1,6 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { AppConfig, VaultNote } from '../shared/types'
+import { Editor } from './editor/Editor'
+
+type SaveState = 'clean' | 'pending' | 'failed'
+
+const SAVE_DEBOUNCE_MS = 500
 
 function HamburgerIcon(): ReactElement {
   return (
@@ -98,6 +103,50 @@ export function App(): ReactElement {
   const [suggested, setSuggested] = useState<string | null>(null)
   const [notes, setNotes] = useState<readonly VaultNote[]>([])
   const [selected, setSelected] = useState<VaultNote | null>(null)
+  const [text, setText] = useState<string | null>(null)
+  const [saveState, setSaveState] = useState<SaveState>('clean')
+
+  // What has been typed but not yet written, and the timer that will write it.
+  const pending = useRef<{ path: string; text: string } | null>(null)
+  const timer = useRef<number | null>(null)
+
+  /** Write anything outstanding now, rather than when the timer says so. */
+  const flush = useCallback(async (): Promise<void> => {
+    if (timer.current !== null) {
+      window.clearTimeout(timer.current)
+      timer.current = null
+    }
+    const outstanding = pending.current
+    if (outstanding === null) return
+    pending.current = null
+    const written = await window.bureau.writeNote(outstanding.path, outstanding.text)
+    setSaveState(written ? 'clean' : 'failed')
+  }, [])
+
+  const handleChange = useCallback(
+    (next: string): void => {
+      if (selected === null) return
+      pending.current = { path: selected.path, text: next }
+      setSaveState('pending')
+      if (timer.current !== null) window.clearTimeout(timer.current)
+      timer.current = window.setTimeout(() => {
+        void flush()
+      }, SAVE_DEBOUNCE_MS)
+    },
+    [selected, flush],
+  )
+
+  /** Opening a different note writes the current one first, or edits are lost. */
+  const selectNote = useCallback(
+    (note: VaultNote): void => {
+      if (note.path === selected?.path) return
+      void flush().then(() => {
+        setText(null)
+        setSelected(note)
+      })
+    },
+    [selected, flush],
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -130,6 +179,34 @@ export function App(): ReactElement {
       cancelled = true
     }
   }, [vaultPath])
+
+  useEffect(() => {
+    if (selected === null) return
+    let cancelled = false
+    const load = async (): Promise<void> => {
+      const contents = await window.bureau.readNote(selected.path)
+      if (!cancelled) setText(contents ?? '')
+    }
+    void load()
+    return () => {
+      cancelled = true
+    }
+  }, [selected])
+
+  // Losing focus, or the page being torn down, is a good moment to stop
+  // holding unwritten text. This does not yet cover quitting outright: that
+  // needs a channel from main, which arrives with the watcher in slice 4.
+  useEffect(() => {
+    const leave = (): void => {
+      void flush()
+    }
+    window.addEventListener('blur', leave)
+    window.addEventListener('pagehide', leave)
+    return () => {
+      window.removeEventListener('blur', leave)
+      window.removeEventListener('pagehide', leave)
+    }
+  }, [flush])
 
   if (config === null) {
     return (
@@ -172,9 +249,16 @@ export function App(): ReactElement {
         >
           <HamburgerIcon />
         </button>
-        <span className="bar__title">Bureau</span>
-        <span className="bar__count">
-          {notes.length} {notes.length === 1 ? 'note' : 'notes'}
+        <span className="bar__title">{selected?.title ?? 'Bureau'}</span>
+        <span className="bar__right">
+          {selected !== null && saveState === 'pending' && (
+            <span className="bar__save">Saving…</span>
+          )}
+          {selected !== null && saveState === 'clean' && <span className="bar__save">Saved</span>}
+          {saveState === 'failed' && <span className="bar__save bar__save--failed">Not saved</span>}
+          <span className="bar__count">
+            {notes.length} {notes.length === 1 ? 'note' : 'notes'}
+          </span>
         </span>
       </header>
 
@@ -182,7 +266,7 @@ export function App(): ReactElement {
         {sidebarVisible && (
           <nav id="notes-sidebar" className="sidebar" aria-label="Notes">
             <div className="sidebar__scroll">
-              <NoteList notes={notes} selected={selected} onSelect={setSelected} />
+              <NoteList notes={notes} selected={selected} onSelect={selectNote} />
             </div>
             <p className="sidebar__vault" title={config.vaultPath}>
               {config.vaultPath}
@@ -206,13 +290,10 @@ export function App(): ReactElement {
                 ? 'This vault is empty. Nothing has been written here yet.'
                 : 'Select a note.'}
             </p>
+          ) : text === null ? (
+            <p className="status">Opening…</p>
           ) : (
-            <article className="note-view">
-              <h2 className="note-view__title">{selected.title}</h2>
-              <p className="note-view__path">
-                <code>{selected.relativePath}</code>
-              </p>
-            </article>
+            <Editor key={selected.path} initialText={text} onChange={handleChange} />
           )}
         </section>
       </div>

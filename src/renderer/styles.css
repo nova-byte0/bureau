@@ -191,8 +191,23 @@ body {
   font-size: 0.95rem;
 }
 
-.bar__count {
+.bar__right {
   margin-left: auto;
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.bar__save {
+  color: var(--ink-quiet);
+  font-size: 0.72rem;
+}
+
+.bar__save--failed {
+  color: #d2603f;
+}
+
+.bar__count {
   color: var(--ink-quiet);
   font-size: 0.75rem;
 }
@@ -291,14 +306,22 @@ body {
 .main {
   flex: 1;
   min-width: 0;
-  overflow-y: auto;
-  padding: 2rem;
+  /* The editor manages its own scrolling, so the shell must not add a second
+     scrollbar around it. */
+  overflow: hidden;
+  display: flex;
 }
 
 .main .status {
   border: none;
-  padding-top: 0;
+  padding: 2rem;
   min-width: 0;
+}
+
+.editor {
+  flex: 1;
+  min-width: 0;
+  padding-left: 2rem;
 }
 
 .note-view__title {
