@@ -6,6 +6,7 @@ import type {
   SearchResult,
   TagCount,
   VaultChange,
+  VaultGraph,
   VaultNote,
   VaultSnapshot,
 } from '../shared/types'
@@ -51,6 +52,8 @@ const bureau: BureauApi = {
 
   getUnwritten: (): Promise<readonly string[]> =>
     ipcRenderer.invoke('vault:unwritten') as Promise<readonly string[]>,
+
+  getGraph: (): Promise<VaultGraph> => ipcRenderer.invoke('vault:graph') as Promise<VaultGraph>,
 
   readNote: (path: string): Promise<string | null> =>
     ipcRenderer.invoke('note:read', path) as Promise<string | null>,

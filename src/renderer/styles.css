@@ -736,3 +736,62 @@ body {
   text-decoration: underline dotted;
   text-underline-offset: 0.2em;
 }
+
+/* ---- the graph ---------------------------------------------------------- */
+
+.graph {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.graph--empty {
+  align-items: center;
+  justify-content: center;
+}
+
+.graph__canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.graph__edge {
+  stroke: var(--rule);
+  stroke-width: 1.5;
+}
+
+.graph__node {
+  cursor: pointer;
+}
+
+.graph__node circle {
+  fill: var(--ink-quiet);
+  transition: fill 120ms ease;
+}
+
+.graph__node text {
+  fill: var(--ink-quiet);
+  font-family: ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.graph__node:hover circle,
+.graph__node:focus-visible circle {
+  fill: var(--accent);
+}
+
+.graph__node:hover text,
+.graph__node:focus-visible text {
+  fill: var(--ink);
+}
+
+.graph__node--open circle {
+  fill: var(--accent);
+}
+
+.graph__node--open text {
+  fill: var(--ink);
+  font-weight: 600;
+}

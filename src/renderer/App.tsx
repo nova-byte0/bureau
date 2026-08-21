@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import type { AppConfig, TagCount, VaultNote } from '../shared/types'
+import type { AppConfig, TagCount, VaultGraph, VaultNote } from '../shared/types'
 import type { Command, OverlayItem } from './commands'
 import { hotkeyMatches, overlayItemsFor } from './commands'
 import type { EditorView } from '@codemirror/view'
@@ -9,6 +9,7 @@ import { applyFormat } from './editor/format'
 import type { WikiLinkContext } from './editor/wikilink'
 import type { SearchResult } from '../shared/types'
 import { FirstRun } from './FirstRun'
+import { Graph } from './Graph'
 import { SearchResults } from './SearchResults'
 import { TagList } from './TagList'
 import { UnwrittenList } from './UnwrittenList'
@@ -70,6 +71,10 @@ export function App(): ReactElement {
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [tagged, setTagged] = useState<readonly VaultNote[]>([])
   const [unwritten, setUnwritten] = useState<readonly string[]>([])
+  // The main area normally holds the editor. The graph is the one thing so
+  // far that takes it over rather than sitting beside it.
+  const [showGraph, setShowGraph] = useState(false)
+  const [graph, setGraph] = useState<VaultGraph>({ nodes: [], edges: [] })
 
   // What has been typed but not yet written, and the timer that will write it.
   const pending = useRef<{ path: string; text: string } | null>(null)
@@ -198,6 +203,17 @@ export function App(): ReactElement {
     }
   }, [sidebarMode, notes])
 
+  useEffect(() => {
+    if (!showGraph) return
+    let cancelled = false
+    void window.bureau.getGraph().then((found) => {
+      if (!cancelled) setGraph(found)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [showGraph, notes])
+
   // The last answer is kept in state, but an emptied box shows nothing rather
   // than the results of the query you just deleted.
   const shownResults = query.trim() === '' ? NO_RESULTS : results
@@ -313,6 +329,14 @@ export function App(): ReactElement {
         label: "Today's note",
         hotkey: { key: 'd', ctrl: true },
         run: openToday,
+      },
+      {
+        id: 'graph.toggle',
+        label: 'Graph of the vault',
+        hotkey: { key: 'g', ctrl: true },
+        run: () => {
+          setShowGraph((showing) => !showing)
+        },
       },
       {
         id: 'search.open',
@@ -642,7 +666,18 @@ export function App(): ReactElement {
         )}
 
         <section className="main">
-          {selected === null ? (
+          {showGraph ? (
+            <Graph
+              graph={graph}
+              selected={selected?.path ?? null}
+              onOpen={(path) => {
+                const note = notes.find((entry) => entry.path === path)
+                if (note === undefined) return
+                setShowGraph(false)
+                selectNote(note)
+              }}
+            />
+          ) : selected === null ? (
             <p className="status">
               {notes.length === 0
                 ? 'This vault is empty. Nothing has been written here yet.'

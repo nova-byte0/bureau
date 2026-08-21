@@ -7,10 +7,11 @@ import type {
   SearchResult,
   TagCount,
   VaultChange,
+  VaultGraph,
   VaultNote,
   VaultSnapshot,
 } from '../shared/types'
-import { backlinksTo, buildLinkTargets, unresolvedTargets } from './links'
+import { backlinksTo, buildGraph, buildLinkTargets, unresolvedTargets } from './links'
 import { notesWithTag, search, tagIndex } from './search'
 import { DEFAULT_CONFIG, configFile, loadConfig, saveConfig } from './config'
 import type { IndexedNote } from './vault'
@@ -415,6 +416,10 @@ function registerHandlers(): void {
     if (typeof query !== 'string') return []
     return search(noteIndex, query)
   })
+
+  ipcMain.handle('vault:graph', (): VaultGraph =>
+    buildGraph(noteIndex, buildLinkTargets(noteIndex)),
+  )
 
   ipcMain.handle('vault:tags', (): readonly TagCount[] => tagIndex(noteIndex))
 

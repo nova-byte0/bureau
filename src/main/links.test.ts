@@ -1,7 +1,13 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { ParsedNote } from '../shared/types'
-import { backlinksTo, buildLinkTargets, resolveTarget, unresolvedTargets } from './links'
+import {
+  backlinksTo,
+  buildGraph,
+  buildLinkTargets,
+  resolveTarget,
+  unresolvedTargets,
+} from './links'
 import type { IndexedNote } from './vault'
 
 const VAULT = join('C:', 'vault')
@@ -195,5 +201,58 @@ describe('unresolved targets', () => {
   it('is empty when everything resolves', () => {
     const index = indexOf(note('One.md', { links: [linkTo('Two')] }), note('Two.md'))
     expect(unresolvedTargets(index, buildLinkTargets(index))).toEqual([])
+  })
+})
+
+describe('the graph', () => {
+  it('makes a node of every note', () => {
+    const index = indexOf(note('One.md'), note('Two.md'))
+    expect(buildGraph(index, buildLinkTargets(index)).nodes.map((n) => n.label)).toEqual([
+      'One.md',
+      'Two.md',
+    ])
+  })
+
+  it('makes an edge of a resolved link', () => {
+    const index = indexOf(note('One.md', { links: [linkTo('Two')] }), note('Two.md'))
+    const graph = buildGraph(index, buildLinkTargets(index))
+    expect(graph.edges).toEqual([{ from: join(VAULT, 'One.md'), to: join(VAULT, 'Two.md') }])
+  })
+
+  it('draws nothing for a link to a note nobody has written', () => {
+    const index = indexOf(note('One.md', { links: [linkTo('Never written')] }))
+    expect(buildGraph(index, buildLinkTargets(index)).edges).toEqual([])
+  })
+
+  it('counts a mutual link once', () => {
+    const index = indexOf(
+      note('One.md', { links: [linkTo('Two')] }),
+      note('Two.md', { links: [linkTo('One')] }),
+    )
+    expect(buildGraph(index, buildLinkTargets(index)).edges).toHaveLength(1)
+  })
+
+  it('counts a repeated link once', () => {
+    const index = indexOf(note('One.md', { links: [linkTo('Two'), linkTo('Two')] }), note('Two.md'))
+    expect(buildGraph(index, buildLinkTargets(index)).edges).toHaveLength(1)
+  })
+
+  it('ignores a note linking to itself', () => {
+    const index = indexOf(note('One.md', { links: [linkTo('One')] }))
+    expect(buildGraph(index, buildLinkTargets(index)).edges).toEqual([])
+  })
+
+  it('follows an alias to the note it names', () => {
+    const index = indexOf(
+      note('One.md', { links: [linkTo('T')] }),
+      note('Two.md', { frontmatter: { aliases: ['T'] } }),
+    )
+    expect(buildGraph(index, buildLinkTargets(index)).edges).toEqual([
+      { from: join(VAULT, 'One.md'), to: join(VAULT, 'Two.md') },
+    ])
+  })
+
+  it('is empty for an empty vault', () => {
+    expect(buildGraph(new Map(), {})).toEqual({ nodes: [], edges: [] })
   })
 })

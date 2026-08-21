@@ -116,6 +116,12 @@ export interface TagCount {
   readonly count: number
 }
 
+/** The vault as nodes and edges: notes, and the links between them. */
+export interface VaultGraph {
+  readonly nodes: readonly { readonly id: string; readonly label: string }[]
+  readonly edges: readonly { readonly from: string; readonly to: string }[]
+}
+
 /** Everything the window needs to draw the vault. */
 export interface VaultSnapshot {
   /** The whole list, already sorted. Simpler than patching it in the window. */
@@ -163,6 +169,8 @@ export interface BureauApi {
   readonly getTagged: (tag: string) => Promise<readonly VaultNote[]>
   /** Names linked to but never written. Notes you meant to write. */
   readonly getUnwritten: () => Promise<readonly string[]>
+  /** Notes as nodes, resolved links as edges. */
+  readonly getGraph: () => Promise<VaultGraph>
   /** Null when the note cannot be read, or is not inside the vault. */
   readonly readNote: (path: string) => Promise<string | null>
   /** False when the write was refused or failed. Never throws at the window. */
