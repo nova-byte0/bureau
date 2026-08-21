@@ -4,6 +4,7 @@ import type {
   AppConfig,
   BureauApi,
   SearchResult,
+  TagCount,
   VaultChange,
   VaultNote,
   VaultSnapshot,
@@ -41,6 +42,15 @@ const bureau: BureauApi = {
 
   search: (query: string): Promise<readonly SearchResult[]> =>
     ipcRenderer.invoke('vault:search', query) as Promise<readonly SearchResult[]>,
+
+  getTags: (): Promise<readonly TagCount[]> =>
+    ipcRenderer.invoke('vault:tags') as Promise<readonly TagCount[]>,
+
+  getTagged: (tag: string): Promise<readonly VaultNote[]> =>
+    ipcRenderer.invoke('vault:tagged', tag) as Promise<readonly VaultNote[]>,
+
+  getUnwritten: (): Promise<readonly string[]> =>
+    ipcRenderer.invoke('vault:unwritten') as Promise<readonly string[]>,
 
   readNote: (path: string): Promise<string | null> =>
     ipcRenderer.invoke('note:read', path) as Promise<string | null>,

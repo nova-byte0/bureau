@@ -681,3 +681,58 @@ body {
   color: var(--accent);
   font-weight: 600;
 }
+
+/* ---- tags and unwritten links ------------------------------------------ */
+
+.tags {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tag {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  padding: 0.25rem 0.5rem;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.tag:hover {
+  background: var(--rule);
+}
+
+.tag__name {
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag__count {
+  flex: none;
+  color: var(--ink-quiet);
+  font-size: 0.72rem;
+}
+
+.sidebar__heading {
+  margin: 0.15rem 0.5rem 0.35rem;
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.note--unwritten .note__title {
+  color: var(--ink-quiet);
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}

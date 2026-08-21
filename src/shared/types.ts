@@ -110,6 +110,12 @@ export interface SearchResult {
   readonly hits: readonly SearchHit[]
 }
 
+/** A tag, and how many notes carry it. */
+export interface TagCount {
+  readonly tag: string
+  readonly count: number
+}
+
 /** Everything the window needs to draw the vault. */
 export interface VaultSnapshot {
   /** The whole list, already sorted. Simpler than patching it in the window. */
@@ -152,6 +158,11 @@ export interface BureauApi {
   readonly getBacklinks: (path: string) => Promise<readonly VaultNote[]>
   /** Find notes by what they say. Empty query means no results, not all. */
   readonly search: (query: string) => Promise<readonly SearchResult[]>
+  /** Every tag in the vault, most used first. Read out of the notes, not stored. */
+  readonly getTags: () => Promise<readonly TagCount[]>
+  readonly getTagged: (tag: string) => Promise<readonly VaultNote[]>
+  /** Names linked to but never written. Notes you meant to write. */
+  readonly getUnwritten: () => Promise<readonly string[]>
   /** Null when the note cannot be read, or is not inside the vault. */
   readonly readNote: (path: string) => Promise<string | null>
   /** False when the write was refused or failed. Never throws at the window. */

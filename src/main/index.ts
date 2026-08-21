@@ -5,12 +5,13 @@ import type { FSWatcher } from 'chokidar'
 import type {
   AppConfig,
   SearchResult,
+  TagCount,
   VaultChange,
   VaultNote,
   VaultSnapshot,
 } from '../shared/types'
-import { backlinksTo, buildLinkTargets } from './links'
-import { search } from './search'
+import { backlinksTo, buildLinkTargets, unresolvedTargets } from './links'
+import { notesWithTag, search, tagIndex } from './search'
 import { DEFAULT_CONFIG, configFile, loadConfig, saveConfig } from './config'
 import type { IndexedNote } from './vault'
 import {
@@ -414,6 +415,21 @@ function registerHandlers(): void {
     if (typeof query !== 'string') return []
     return search(noteIndex, query)
   })
+
+  ipcMain.handle('vault:tags', (): readonly TagCount[] => tagIndex(noteIndex))
+
+  ipcMain.handle('vault:tagged', (_event, tag: unknown): readonly VaultNote[] => {
+    if (typeof tag !== 'string') return []
+    return notesWithTag(noteIndex, tag).map((note) => ({
+      path: note.path,
+      relativePath: note.relativePath,
+      title: note.parsed.title,
+    }))
+  })
+
+  ipcMain.handle('vault:unwritten', (): readonly string[] =>
+    unresolvedTargets(noteIndex, buildLinkTargets(noteIndex)),
+  )
 
   ipcMain.handle('note:backlinks', (_event, notePath: unknown): readonly VaultNote[] => {
     if (typeof notePath !== 'string') return []

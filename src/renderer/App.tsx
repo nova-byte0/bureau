@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import type { AppConfig, VaultNote } from '../shared/types'
+import type { AppConfig, TagCount, VaultNote } from '../shared/types'
 import type { Command, OverlayItem } from './commands'
 import { hotkeyMatches, overlayItemsFor } from './commands'
 import type { EditorView } from '@codemirror/view'
@@ -10,6 +10,8 @@ import type { WikiLinkContext } from './editor/wikilink'
 import type { SearchResult } from '../shared/types'
 import { FirstRun } from './FirstRun'
 import { SearchResults } from './SearchResults'
+import { TagList } from './TagList'
+import { UnwrittenList } from './UnwrittenList'
 import type { SidebarMode } from './Sidebar'
 import { Sidebar } from './Sidebar'
 import { NoteList } from './NoteList'
@@ -64,6 +66,10 @@ export function App(): ReactElement {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<readonly SearchResult[]>([])
   const [startLine, setStartLine] = useState<number | undefined>(undefined)
+  const [tags, setTags] = useState<readonly TagCount[]>([])
+  const [activeTag, setActiveTag] = useState<string | null>(null)
+  const [tagged, setTagged] = useState<readonly VaultNote[]>([])
+  const [unwritten, setUnwritten] = useState<readonly string[]>([])
 
   // What has been typed but not yet written, and the timer that will write it.
   const pending = useRef<{ path: string; text: string } | null>(null)
@@ -156,6 +162,41 @@ export function App(): ReactElement {
     // notes is a dependency because editing a note changes what it says, and a
     // result list that does not notice is a list of things that used to match.
   }, [query, notes])
+
+  // Both lists are read back out of the notes, so they are asked for again
+  // whenever the notes change rather than kept in step by hand.
+  useEffect(() => {
+    if (sidebarMode !== 'tags') return
+    let cancelled = false
+    void window.bureau.getTags().then((found) => {
+      if (!cancelled) setTags(found)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [sidebarMode, notes])
+
+  useEffect(() => {
+    if (activeTag === null) return
+    let cancelled = false
+    void window.bureau.getTagged(activeTag).then((found) => {
+      if (!cancelled) setTagged(found)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [activeTag, notes])
+
+  useEffect(() => {
+    if (sidebarMode !== 'unwritten') return
+    let cancelled = false
+    void window.bureau.getUnwritten().then((found) => {
+      if (!cancelled) setUnwritten(found)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [sidebarMode, notes])
 
   // The last answer is kept in state, but an emptied box shows nothing rather
   // than the results of the query you just deleted.
@@ -549,7 +590,7 @@ export function App(): ReactElement {
               void window.bureau.chooseVault().then(setConfig)
             }}
           >
-            {sidebarMode === 'search' ? (
+            {sidebarMode === 'search' && (
               <>
                 <input
                   className="sidebar__search"
@@ -564,7 +605,37 @@ export function App(): ReactElement {
                 />
                 <SearchResults query={query} results={shownResults} onOpen={openAt} />
               </>
-            ) : (
+            )}
+
+            {sidebarMode === 'tags' &&
+              (activeTag === null ? (
+                <TagList tags={tags} onPick={setActiveTag} />
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="button button--quiet"
+                    onClick={() => {
+                      setActiveTag(null)
+                    }}
+                  >
+                    ← all tags
+                  </button>
+                  <p className="sidebar__heading">#{activeTag}</p>
+                  <NoteList
+                    notes={tagged}
+                    selected={selected}
+                    onSelect={selectNote}
+                    emptyMessage="Nothing carries this tag any more."
+                  />
+                </>
+              ))}
+
+            {sidebarMode === 'unwritten' && (
+              <UnwrittenList targets={unwritten} onWrite={followWikiLink} />
+            )}
+
+            {sidebarMode === 'notes' && (
               <NoteList notes={notes} selected={selected} onSelect={selectNote} />
             )}
           </Sidebar>

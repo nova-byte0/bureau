@@ -1,12 +1,16 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { search } from './search'
+import { notesWithTag, search, tagIndex } from './search'
 import type { IndexedNote } from './vault'
 
 const VAULT = join('C:', 'vault')
 
 /** An indexed note, invented, with a title and some text. */
-function note(relativePath: string, text: string, title?: string): [string, IndexedNote] {
+function note(
+  relativePath: string,
+  text: string,
+  extra: { title?: string; tags?: readonly string[] } = {},
+): [string, IndexedNote] {
   const path = join(VAULT, ...relativePath.split('/'))
   return [
     path,
@@ -15,12 +19,12 @@ function note(relativePath: string, text: string, title?: string): [string, Inde
       relativePath,
       text,
       parsed: {
-        title: title ?? relativePath.replace(/\.md$/, ''),
+        title: extra.title ?? relativePath.replace(/\.md$/, ''),
         frontmatter: null,
         headings: [],
         links: [],
         tasks: [],
-        tags: [],
+        tags: extra.tags ?? [],
       },
     },
   ]
@@ -164,5 +168,73 @@ describe('limits', () => {
       note(`note-${String(i).padStart(3, '0')}.md`, 'kettle'),
     )
     expect(search(indexOf(...notes), 'kettle').length).toBeLessThanOrEqual(60)
+  })
+})
+
+describe('the tag index', () => {
+  it('counts how many notes carry each tag', () => {
+    const index = indexOf(
+      note('One.md', '', { tags: ['work', 'urgent'] }),
+      note('Two.md', '', { tags: ['work'] }),
+    )
+    expect(tagIndex(index)).toEqual([
+      { tag: 'work', count: 2 },
+      { tag: 'urgent', count: 1 },
+    ])
+  })
+
+  it('puts the most used first, then alphabetically', () => {
+    const index = indexOf(
+      note('One.md', '', { tags: ['b', 'a', 'common'] }),
+      note('Two.md', '', { tags: ['common'] }),
+    )
+    expect(tagIndex(index).map((entry) => entry.tag)).toEqual(['common', 'a', 'b'])
+  })
+
+  it('is empty when nothing is tagged', () => {
+    expect(tagIndex(indexOf(note('One.md', 'no tags here')))).toEqual([])
+  })
+
+  it('keeps nested tags separate from their parent', () => {
+    const index = indexOf(note('One.md', '', { tags: ['work', 'work/admin'] }))
+    expect(
+      tagIndex(index)
+        .map((entry) => entry.tag)
+        .sort(),
+    ).toEqual(['work', 'work/admin'])
+  })
+})
+
+describe('notes carrying a tag', () => {
+  it('finds them', () => {
+    const index = indexOf(
+      note('One.md', '', { tags: ['work'] }),
+      note('Two.md', '', { tags: ['home'] }),
+    )
+    expect(notesWithTag(index, 'work').map((n) => n.relativePath)).toEqual(['One.md'])
+  })
+
+  it('ignores case', () => {
+    const index = indexOf(note('One.md', '', { tags: ['Work'] }))
+    expect(notesWithTag(index, 'work')).toHaveLength(1)
+  })
+
+  it('does not collect nested tags into the parent', () => {
+    const index = indexOf(
+      note('One.md', '', { tags: ['work'] }),
+      note('Two.md', '', { tags: ['work/admin'] }),
+    )
+    expect(notesWithTag(index, 'work').map((n) => n.relativePath)).toEqual(['One.md'])
+  })
+
+  it('returns them in a stable order', () => {
+    const index = indexOf(note('b.md', '', { tags: ['t'] }), note('a.md', '', { tags: ['t'] }))
+    expect(notesWithTag(index, 't').map((n) => n.relativePath)).toEqual(['a.md', 'b.md'])
+  })
+
+  it('is empty for a tag nobody used, or no tag at all', () => {
+    const index = indexOf(note('One.md', '', { tags: ['work'] }))
+    expect(notesWithTag(index, 'nope')).toEqual([])
+    expect(notesWithTag(index, '  ')).toEqual([])
   })
 })

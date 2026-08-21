@@ -3,15 +3,17 @@ import type { ReactElement, ReactNode } from 'react'
 /**
  * The left column, and what it is currently showing.
  *
- * Ways of looking at the same vault rather than separate surfaces for each:
- * what is there, and what says a word. They are all lists of notes, so they
- * share a column. Tags and unwritten links join them as they are built.
+ * Four ways of looking at the same vault rather than four surfaces: what is
+ * there, what says a word, what is tagged, and what has been referred to but
+ * never written. They are all lists, so they share a column.
  */
-export type SidebarMode = 'notes' | 'search'
+export type SidebarMode = 'notes' | 'search' | 'tags' | 'unwritten'
 
 const MODES: readonly { readonly mode: SidebarMode; readonly label: string }[] = [
   { mode: 'notes', label: 'Notes' },
   { mode: 'search', label: 'Search' },
+  { mode: 'tags', label: 'Tags' },
+  { mode: 'unwritten', label: 'Unwritten' },
 ]
 
 export function Sidebar({

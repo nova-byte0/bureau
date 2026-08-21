@@ -2,7 +2,7 @@ import type { SearchHit, SearchResult } from '../shared/types'
 import type { IndexedNote } from './vault'
 
 /**
- * Finding a note by what it says.
+ * Finding a note by what it says, or by what it is tagged.
  *
  * Pure, like links.ts: given an index it needs no disk. Deliberately simple —
  * every term must appear somewhere in the note, and lines containing a term are
@@ -116,4 +116,44 @@ export function search(index: ReadonlyMap<string, IndexedNote>, query: string): 
     .sort((a, b) => b.score - a.score || a.relativePath.localeCompare(b.relativePath))
     .slice(0, MAX_RESULTS)
     .map((entry) => entry.result)
+}
+
+/** A tag, and how many notes carry it. */
+export interface TagCount {
+  readonly tag: string
+  readonly count: number
+}
+
+/**
+ * Every tag in the vault, most used first.
+ *
+ * Tags are not declared anywhere; they exist because you wrote one. This is the
+ * whole tag system — there is nothing to create, rename or delete, and nothing
+ * to keep in step with the notes, because it is read back out of them.
+ */
+export function tagIndex(index: ReadonlyMap<string, IndexedNote>): TagCount[] {
+  const counts = new Map<string, number>()
+  for (const note of index.values()) {
+    for (const tag of note.parsed.tags) {
+      counts.set(tag, (counts.get(tag) ?? 0) + 1)
+    }
+  }
+  return [...counts.entries()]
+    .map(([tag, count]) => ({ tag, count }))
+    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
+}
+
+/**
+ * The notes carrying a tag.
+ *
+ * An exact match, not a prefix: `#work` does not collect `#work/admin`. Nesting
+ * tags with a slash is a convention people use, and quietly folding the
+ * children into the parent would make the counts disagree with the list.
+ */
+export function notesWithTag(index: ReadonlyMap<string, IndexedNote>, tag: string): IndexedNote[] {
+  const wanted = tag.trim().toLowerCase()
+  if (wanted === '') return []
+  return [...index.values()]
+    .filter((note) => note.parsed.tags.some((each) => each.toLowerCase() === wanted))
+    .sort((a, b) => a.relativePath.localeCompare(b.relativePath))
 }
