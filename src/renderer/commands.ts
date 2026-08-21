@@ -11,6 +11,18 @@
  * functions.
  */
 
+import type { SearchResult, VaultNote } from '../shared/types'
+
+/** A row in the floating list. Defined here because what fills it is decided here. */
+export interface OverlayItem {
+  readonly id: string
+  readonly label: string
+  /** Shown dimmed on the right: a hotkey, where the note lives, a matching line. */
+  readonly hint?: string
+}
+
+export type OverlayKind = 'palette' | 'switcher' | 'search'
+
 export interface Hotkey {
   /** Lowercase, as `KeyboardEvent.key` reports it: 'p', 'o', 'enter'. */
   readonly key: string
@@ -129,4 +141,43 @@ export function rank<T>(
     .filter((entry): entry is { item: T; index: number; match: FuzzyMatch } => entry.match !== null)
     .sort((a, b) => b.match.score - a.match.score || a.index - b.index)
     .map((entry) => ({ item: entry.item, positions: entry.match.positions }))
+}
+
+/**
+ * What the floating list shows, for each of its three jobs.
+ *
+ * A pure function rather than a branch inside the component, because a missing
+ * branch here is invisible: the overlay opens, accepts typing, and lists
+ * nothing. That is exactly what happened, and a component cannot be asked
+ * whether it forgot a case.
+ */
+export function overlayItemsFor(
+  kind: OverlayKind,
+  sources: {
+    readonly commands: readonly Command[]
+    readonly notes: readonly VaultNote[]
+    readonly results: readonly SearchResult[]
+  },
+): OverlayItem[] {
+  if (kind === 'palette') {
+    return sources.commands.map((command) => ({
+      id: command.id,
+      label: command.label,
+      hint: command.hotkey === undefined ? undefined : formatHotkey(command.hotkey),
+    }))
+  }
+
+  if (kind === 'switcher') {
+    return sources.notes.map((note) => ({
+      id: note.path,
+      label: note.title,
+      hint: note.relativePath,
+    }))
+  }
+
+  return sources.results.map((result) => ({
+    id: result.path,
+    label: result.title,
+    hint: result.hits[0]?.text,
+  }))
 }

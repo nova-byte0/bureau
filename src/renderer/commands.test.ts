@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { KeyPress } from './commands'
-import { formatHotkey, fuzzyMatch, hotkeyMatches, rank } from './commands'
+import type { Command } from './commands'
+import { formatHotkey, fuzzyMatch, hotkeyMatches, overlayItemsFor, rank } from './commands'
 
 function press(key: string, modifiers: Partial<KeyPress> = {}): KeyPress {
   return { key, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...modifiers }
@@ -133,5 +134,61 @@ describe('rank', () => {
     const notes = [{ title: 'Reading list' }, { title: 'Weekly review' }]
     const ranked = rank(notes, 'weekly', (note) => note.title)
     expect(ranked[0]?.item.title).toBe('Weekly review')
+  })
+})
+
+describe('what the overlay shows', () => {
+  const commands: readonly Command[] = [
+    { id: 'note.new', label: 'New note', hotkey: { key: 'n', ctrl: true }, run: () => undefined },
+    { id: 'vault.change', label: 'Change vault folder…', run: () => undefined },
+  ]
+  const notes = [{ path: '/v/One.md', relativePath: 'One.md', title: 'One' }]
+  const results = [
+    {
+      path: '/v/One.md',
+      relativePath: 'One.md',
+      title: 'One',
+      hits: [{ line: 3, text: 'the kettle', from: 4, to: 10 }],
+    },
+  ]
+  const sources = { commands, notes, results }
+
+  it('lists commands, with their keys as the hint', () => {
+    const rows = overlayItemsFor('palette', sources)
+    expect(rows.map((row) => row.label)).toEqual(['New note', 'Change vault folder…'])
+    expect(rows[0]?.hint).toBe('Ctrl N')
+    expect(rows[1]?.hint).toBeUndefined()
+  })
+
+  it('lists notes, with where they live as the hint', () => {
+    const rows = overlayItemsFor('switcher', sources)
+    expect(rows).toEqual([{ id: '/v/One.md', label: 'One', hint: 'One.md' }])
+  })
+
+  it('lists search results, with the matching line as the hint', () => {
+    // The case that shipped broken: the overlay opened, took typing, and
+    // listed nothing, because this branch did not exist.
+    const rows = overlayItemsFor('search', sources)
+    expect(rows).toEqual([{ id: '/v/One.md', label: 'One', hint: 'the kettle' }])
+  })
+
+  it('gives every kind an id that identifies what was picked', () => {
+    for (const kind of ['palette', 'switcher', 'search'] as const) {
+      const rows = overlayItemsFor(kind, sources)
+      expect(rows.length).toBeGreaterThan(0)
+      for (const row of rows) expect(row.id).not.toBe('')
+    }
+  })
+
+  it('copes with a result that matched only on its title', () => {
+    const titleOnly = [{ path: '/v/Two.md', relativePath: 'Two.md', title: 'Two', hits: [] }]
+    expect(overlayItemsFor('search', { ...sources, results: titleOnly })[0]?.hint).toBeUndefined()
+  })
+
+  it('returns nothing when there is nothing to list', () => {
+    const empty = { commands: [], notes: [], results: [] }
+    for (const kind of ['palette', 'switcher', 'search'] as const) {
+      expect(overlayItemsFor(kind, empty)).toEqual([])
+    }
   })
 })

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { AppConfig, VaultNote } from '../shared/types'
-import type { Command } from './commands'
-import { formatHotkey, hotkeyMatches } from './commands'
+import type { Command, OverlayItem } from './commands'
+import { hotkeyMatches, overlayItemsFor } from './commands'
 import type { EditorView } from '@codemirror/view'
 import { Editor, jumpToLine } from './editor/Editor'
 import { applyFormat } from './editor/format'
@@ -17,33 +17,16 @@ import type { SaveState } from './TopBar'
 import { TopBar } from './TopBar'
 import { Backlinks } from './panels/Backlinks'
 import { Overlay } from './overlays/Overlay'
-import type { OverlayItem } from './overlays/Overlay'
 
 type OpenOverlay = 'palette' | 'switcher' | 'search' | null
 
 /** Long enough that typing does not fire a search per keystroke. */
 const SEARCH_DEBOUNCE_MS = 120
 
-function commandItems(commands: readonly Command[]): OverlayItem[] {
-  return commands.map((command) => ({
-    id: command.id,
-    label: command.label,
-    hint: command.hotkey === undefined ? undefined : formatHotkey(command.hotkey),
-  }))
-}
-
 /** The filename without folder or extension — what a rename actually edits. */
 function fileStem(relativePath: string): string {
   const name = relativePath.slice(relativePath.lastIndexOf('/') + 1)
   return name.toLowerCase().endsWith('.md') ? name.slice(0, -3) : name
-}
-
-function noteItems(notes: readonly VaultNote[]): OverlayItem[] {
-  return notes.map((note) => ({
-    id: note.path,
-    label: note.title,
-    hint: note.relativePath,
-  }))
 }
 
 const SAVE_DEBOUNCE_MS = 500
@@ -472,16 +455,16 @@ export function App(): ReactElement {
     }
   }, [commands, vaultPath])
 
-  const overlayItems = useMemo<readonly OverlayItem[]>(() => {
-    // oxlint follows commands -> newNote -> flush -> pending.current and calls
-    // this a ref read during render. It is not: reading an array that holds a
-    // function which would later read a ref dereferences nothing. Confirmed by
-    // taking flush() out of that chain, which silences the rule on its own.
-    // oxlint-disable-next-line react/refs
-    if (overlay === 'palette') return commandItems(commands)
-    if (overlay === 'switcher') return noteItems(notes)
-    return []
-  }, [overlay, commands, notes])
+  const overlayItems = useMemo<readonly OverlayItem[]>(
+    () =>
+      // oxlint follows commands -> newNote -> flush -> pending.current and calls
+      // this a ref read during render. It is not: reading an array that holds a
+      // function which would later read a ref dereferences nothing. Confirmed
+      // by taking flush() out of that chain, which silences the rule on its own.
+      // oxlint-disable-next-line react/refs
+      overlay === null ? [] : overlayItemsFor(overlay, { commands, notes, results: shownResults }),
+    [overlay, commands, notes, shownResults],
+  )
 
   const pickFromOverlay = useCallback(
     (id: string): void => {

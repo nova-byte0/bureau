@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactElement } from 'react'
+import type { OverlayItem } from '../commands'
 import { rank } from '../commands'
 
 /**
@@ -9,13 +10,6 @@ import { rank } from '../commands'
  * note titles. They are the same interaction — type, filter, arrow, Enter — so
  * they are the same component rather than two that drift apart.
  */
-
-export interface OverlayItem {
-  readonly id: string
-  readonly label: string
-  /** Shown dimmed on the right: a hotkey, or where the note lives. */
-  readonly hint?: string
-}
 
 /** The label with the matched characters marked, so you can see why it matched. */
 function Highlighted({
@@ -54,6 +48,8 @@ function Highlighted({
     </>
   )
 }
+
+export type { OverlayItem }
 
 export function Overlay({
   placeholder,
