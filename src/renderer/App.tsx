@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import type { AppConfig, GoogleStatus, TagCount, VaultGraph, VaultNote } from '../shared/types'
+import type {
+  AppConfig,
+  GoogleStatus,
+  TagCount,
+  TodayEvents,
+  VaultGraph,
+  VaultNote,
+} from '../shared/types'
 import type { Command, OverlayItem } from './commands'
 import { hotkeyMatches, overlayItemsFor } from './commands'
 import type { GoogleActionKind } from './google-account'
 import { describeGoogleAccount } from './google-account'
+import { Today } from './Today'
 import type { EditorView } from '@codemirror/view'
 import { Editor, jumpToLine } from './editor/Editor'
 import { applyFormat } from './editor/format'
@@ -80,6 +88,15 @@ export function App(): ReactElement {
   // then only after something we did could have changed it.
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus>({ state: 'disconnected' })
   const [connecting, setConnecting] = useState(false)
+  // Today takes over the main area like the graph does. Both are screens about
+  // something other than the note you are reading, so neither sits beside it.
+  const [showToday, setShowToday] = useState(false)
+  const [today, setToday] = useState<TodayEvents | null>(null)
+  const [todayLoading, setTodayLoading] = useState(false)
+  // When the day was last looked at. What is past and what is next is worked
+  // out from this rather than from the clock, so the screen and the answer
+  // always agree — and pressing Refresh is what moves it on.
+  const [todayAt, setTodayAt] = useState(() => new Date())
   const [graph, setGraph] = useState<VaultGraph>({ nodes: [], edges: [] })
 
   // What has been typed but not yet written, and the timer that will write it.
@@ -327,6 +344,49 @@ export function App(): ReactElement {
     void run()
   }, [flush])
 
+  const loadToday = useCallback((): void => {
+    setTodayLoading(true)
+    setTodayAt(new Date())
+    void window.bureau
+      .getToday()
+      .then((result) => {
+        setToday(result)
+        // A fetch can be what discovers that the connection died — a refresh
+        // token only lasts seven days in Testing — so the sidebar is asked
+        // again rather than left claiming an account that no longer works.
+        if (result.state === 'error') void window.bureau.getGoogleStatus().then(setGoogleStatus)
+      })
+      .finally(() => {
+        setTodayLoading(false)
+      })
+  }, [])
+
+  /**
+   * Both of these take over the main area, so opening one closes the other.
+   *
+   * The fetch hangs off the click rather than off an effect watching the flag:
+   * an effect would fire a render to start a render, and it would also refetch
+   * on anything else that happened to change while the view was open.
+   */
+  const toggleTodayView = useCallback((): void => {
+    if (showToday) {
+      setShowToday(false)
+      return
+    }
+    setShowGraph(false)
+    setShowToday(true)
+    loadToday()
+  }, [showToday, loadToday])
+
+  const toggleGraphView = useCallback((): void => {
+    if (showGraph) {
+      setShowGraph(false)
+      return
+    }
+    setShowToday(false)
+    setShowGraph(true)
+  }, [showGraph])
+
   const google = useMemo(
     () => describeGoogleAccount(googleStatus, connecting),
     [googleStatus, connecting],
@@ -367,12 +427,18 @@ export function App(): ReactElement {
         run: openToday,
       },
       {
+        id: 'today.open',
+        // Named against the daily note, which is also called Today and is a
+        // different thing: one is what you wrote, this is what is on.
+        label: 'Today — what is on',
+        hotkey: { key: 't', ctrl: true },
+        run: toggleTodayView,
+      },
+      {
         id: 'graph.toggle',
         label: 'Graph of the vault',
         hotkey: { key: 'g', ctrl: true },
-        run: () => {
-          setShowGraph((showing) => !showing)
-        },
+        run: toggleGraphView,
       },
       {
         id: 'search.open',
@@ -430,7 +496,16 @@ export function App(): ReactElement {
         },
       },
     ],
-    [newNote, openToday, toggleSidebar, toggleBacklinks, google, onGoogle],
+    [
+      newNote,
+      openToday,
+      toggleTodayView,
+      toggleGraphView,
+      toggleSidebar,
+      toggleBacklinks,
+      google,
+      onGoogle,
+    ],
   )
 
   useEffect(() => {
@@ -633,6 +708,12 @@ export function App(): ReactElement {
         note={selected}
         sidebarVisible={sidebarVisible}
         onToggleSidebar={toggleSidebar}
+        views={{
+          today: showToday,
+          graph: showGraph,
+          onToday: toggleTodayView,
+          onGraph: toggleGraphView,
+        }}
         saveState={saveState}
         onFormat={(action) => {
           const view = editorView.current
@@ -717,7 +798,21 @@ export function App(): ReactElement {
         )}
 
         <section className="main">
-          {showGraph ? (
+          {showToday ? (
+            <Today
+              status={googleStatus}
+              today={today}
+              loading={todayLoading}
+              now={todayAt}
+              onRefresh={loadToday}
+              onConnect={() => {
+                onGoogle('connect')
+              }}
+              onOpenLink={(url) => {
+                window.bureau.openExternal(url)
+              }}
+            />
+          ) : showGraph ? (
             <Graph
               graph={graph}
               selected={selected?.path ?? null}

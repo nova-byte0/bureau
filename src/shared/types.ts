@@ -173,6 +173,38 @@ export interface VaultChange extends VaultSnapshot {
 }
 
 /**
+ * One event, as Today needs it. Not as Google models one.
+ *
+ * Everything Bureau cannot act on — organisers, attendees, conference links,
+ * recurrence rules — is deliberately dropped rather than carried in case it is
+ * useful later. Read-only means there is nothing to do with it, and an event
+ * that arrives with half a calendar attached invites building a calendar
+ * client. The link back to Google is kept for exactly the thing Bureau does
+ * not do: change it.
+ */
+export interface CalendarEvent {
+  readonly id: string
+  /** Google allows an event with no summary. This is never empty. */
+  readonly title: string
+  /** An ISO instant. For an all-day event, local midnight of the day it starts. */
+  readonly start: string
+  readonly end: string
+  readonly allDay: boolean
+  readonly location: string | null
+  readonly url: string | null
+}
+
+/**
+ * What today looks like, or why it could not be found out.
+ *
+ * Never both, and never stale: nothing is cached to disk, so a day that cannot
+ * be fetched shows the reason rather than yesterday's answer.
+ */
+export type TodayEvents =
+  | { readonly state: 'events'; readonly events: readonly CalendarEvent[] }
+  | { readonly state: 'error'; readonly message: string }
+
+/**
  * Exactly the messages the window may send to the main process.
  *
  * This list is the whole attack surface. Note what is missing: there is no
@@ -224,6 +256,11 @@ export interface BureauApi {
   readonly connectGoogle: () => Promise<GoogleStatus>
   /** Forget the tokens. Revoking access at Google's end is a separate matter. */
   readonly disconnectGoogle: () => Promise<GoogleStatus>
+  /**
+   * Today's events from the connected calendar. Fetched when asked for, held
+   * nowhere: this is a view of somebody else's data, not a copy of it.
+   */
+  readonly getToday: () => Promise<TodayEvents>
   /** Hand a link to the OS browser. Main refuses anything but http and https. */
   readonly openExternal: (url: string) => void
   /** Subscribe to vault changes. Returns the function that unsubscribes. */

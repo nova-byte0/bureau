@@ -44,6 +44,20 @@ function HamburgerIcon(): ReactElement {
 }
 
 /**
+ * The two screens that take the place of the editor.
+ *
+ * They get buttons because the graph did not: it has been reachable only by
+ * Ctrl-G and the palette since M2, which is the mechanism-nobody-can-see
+ * mistake sitting in plain sight. Today would have repeated it.
+ */
+export interface ViewToggles {
+  readonly today: boolean
+  readonly graph: boolean
+  readonly onToday: () => void
+  readonly onGraph: () => void
+}
+
+/**
  * The app bar: the sidebar toggle, the formatting you would otherwise have to
  * have memorised, the note's name, and whether it is saved.
  *
@@ -56,6 +70,7 @@ export function TopBar({
   rename,
   saveState,
   onFormat,
+  views,
 }: {
   readonly note: VaultNote | null
   readonly sidebarVisible: boolean
@@ -63,6 +78,7 @@ export function TopBar({
   readonly rename: RenameControls
   readonly saveState: SaveState
   readonly onFormat: (action: FormatAction) => void
+  readonly views: ViewToggles
 }): ReactElement {
   return (
     <header className="bar">
@@ -140,6 +156,26 @@ export function TopBar({
       )}
 
       <span className="bar__right">
+        <span className="bar__views">
+          <button
+            type="button"
+            className={views.today ? 'tool tool--on' : 'tool'}
+            aria-pressed={views.today}
+            title="Today (Ctrl T)"
+            onClick={views.onToday}
+          >
+            Today
+          </button>
+          <button
+            type="button"
+            className={views.graph ? 'tool tool--on' : 'tool'}
+            aria-pressed={views.graph}
+            title="Graph of the vault (Ctrl G)"
+            onClick={views.onGraph}
+          >
+            Graph
+          </button>
+        </span>
         {note !== null && saveState === 'pending' && <span className="bar__save">Saving…</span>}
         {note !== null && saveState === 'clean' && <span className="bar__save">Saved</span>}
         {saveState === 'failed' && <span className="bar__save bar__save--failed">Not saved</span>}

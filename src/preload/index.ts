@@ -4,6 +4,7 @@ import type {
   AppConfig,
   BureauApi,
   GoogleStatus,
+  TodayEvents,
   SearchResult,
   TagCount,
   VaultChange,
@@ -79,6 +80,9 @@ const bureau: BureauApi = {
 
   disconnectGoogle: (): Promise<GoogleStatus> =>
     ipcRenderer.invoke('google:disconnect') as Promise<GoogleStatus>,
+
+  getToday: (): Promise<TodayEvents> =>
+    ipcRenderer.invoke('calendar:today') as Promise<TodayEvents>,
 
   openExternal: (url: string): void => {
     ipcRenderer.send('link:open', url)

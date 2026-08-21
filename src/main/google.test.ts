@@ -2,13 +2,17 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import {
   authorizeUrl,
+  dayWindow,
   describeAuthError,
   emailFrom,
+  needsRefresh,
   parseCallback,
+  parseEvents,
   parseTokens,
   pkceChallenge,
   randomUrlSafe,
   serializeTokens,
+  tokensAfterRefresh,
   tokensFrom,
 } from './google'
 
@@ -216,5 +220,194 @@ describe('token storage', () => {
     ],
   ])('reads %s as not connected rather than throwing', (_label, text) => {
     expect(parseTokens(text)).toBeNull()
+  })
+})
+
+describe('needsRefresh', () => {
+  const tokens = {
+    accessToken: 'an-access-token',
+    refreshToken: 'a-refresh-token',
+    expiresAt: 10_000_000,
+    email: 'someone@example.com',
+  }
+
+  it('is false while there is time left', () => {
+    expect(needsRefresh(tokens, tokens.expiresAt - 10 * 60 * 1000)).toBe(false)
+  })
+
+  it('is true once it has expired', () => {
+    expect(needsRefresh(tokens, tokens.expiresAt + 1)).toBe(true)
+  })
+
+  it('is true in the last minute, so a token cannot die mid-request', () => {
+    expect(needsRefresh(tokens, tokens.expiresAt - 30 * 1000)).toBe(true)
+  })
+})
+
+describe('tokensAfterRefresh', () => {
+  const previous = {
+    accessToken: 'an-old-access-token',
+    refreshToken: 'a-refresh-token',
+    expiresAt: 1_000,
+    email: 'someone@example.com',
+  }
+
+  it('keeps the refresh token, which a refresh response does not repeat', () => {
+    const after = tokensAfterRefresh(previous, { access_token: 'a-new-one', expires_in: 3599 }, 0)
+    expect(after?.refreshToken).toBe('a-refresh-token')
+    expect(after?.accessToken).toBe('a-new-one')
+    expect(after?.expiresAt).toBe(3_599_000)
+  })
+
+  it('keeps the email, which a refresh response never carries', () => {
+    const after = tokensAfterRefresh(previous, { access_token: 'a-new-one' }, 0)
+    expect(after?.email).toBe('someone@example.com')
+  })
+
+  it('takes a replacement refresh token when Google does send one', () => {
+    const after = tokensAfterRefresh(
+      previous,
+      { access_token: 'a-new-one', refresh_token: 'a-newer-refresh-token' },
+      0,
+    )
+    expect(after?.refreshToken).toBe('a-newer-refresh-token')
+  })
+
+  it('refuses a response with no access token in it', () => {
+    expect(tokensAfterRefresh(previous, { expires_in: 3599 }, 0)).toBeNull()
+  })
+})
+
+describe('dayWindow', () => {
+  it('runs from local midnight to the next local midnight', () => {
+    const now = new Date(2026, 7, 21, 14, 30)
+    const { timeMin, timeMax } = dayWindow(now)
+    expect(new Date(timeMin).getTime()).toBe(new Date(2026, 7, 21).getTime())
+    expect(new Date(timeMax).getTime()).toBe(new Date(2026, 7, 22).getTime())
+  })
+
+  it('crosses the end of a month without arithmetic on a timestamp', () => {
+    const { timeMax } = dayWindow(new Date(2026, 0, 31, 23, 59))
+    expect(new Date(timeMax).getTime()).toBe(new Date(2026, 1, 1).getTime())
+  })
+
+  it('crosses the end of a year', () => {
+    const { timeMax } = dayWindow(new Date(2026, 11, 31, 9, 0))
+    expect(new Date(timeMax).getTime()).toBe(new Date(2027, 0, 1).getTime())
+  })
+
+  it('hands Google something it will accept', () => {
+    const { timeMin } = dayWindow(new Date(2026, 7, 21))
+    expect(timeMin).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+  })
+})
+
+describe('parseEvents', () => {
+  const timed = {
+    id: 'invented-1',
+    summary: 'Standup',
+    start: { dateTime: new Date(2026, 7, 21, 9, 30).toISOString() },
+    end: { dateTime: new Date(2026, 7, 21, 9, 45).toISOString() },
+  }
+
+  it('reads a timed event', () => {
+    expect(parseEvents({ items: [timed] })).toEqual([
+      {
+        id: 'invented-1',
+        title: 'Standup',
+        start: new Date(2026, 7, 21, 9, 30).toISOString(),
+        end: new Date(2026, 7, 21, 9, 45).toISOString(),
+        allDay: false,
+        location: null,
+        url: null,
+      },
+    ])
+  })
+
+  it('puts an all-day event at local midnight, not midnight in Greenwich', () => {
+    const events = parseEvents({
+      items: [
+        { id: 'a', summary: 'Leave', start: { date: '2026-08-21' }, end: { date: '2026-08-22' } },
+      ],
+    })
+    expect(events[0]?.start).toBe(new Date(2026, 7, 21).toISOString())
+    expect(events[0]?.allDay).toBe(true)
+  })
+
+  it('drops an event that was cancelled after it was created', () => {
+    expect(parseEvents({ items: [{ ...timed, status: 'cancelled' }] })).toEqual([])
+  })
+
+  it('drops an event you declined', () => {
+    const declined = {
+      ...timed,
+      attendees: [
+        { email: 'someone-else@example.com', responseStatus: 'accepted' },
+        { email: 'you@example.com', self: true, responseStatus: 'declined' },
+      ],
+    }
+    expect(parseEvents({ items: [declined] })).toEqual([])
+  })
+
+  it('keeps an event somebody else declined', () => {
+    const declined = {
+      ...timed,
+      attendees: [{ email: 'someone-else@example.com', responseStatus: 'declined' }],
+    }
+    expect(parseEvents({ items: [declined] })).toHaveLength(1)
+  })
+
+  it('keeps an event with no summary, and gives it a name', () => {
+    const { summary: _dropped, ...untitled } = timed
+    expect(parseEvents({ items: [untitled] })[0]?.title).toBe('(no title)')
+  })
+
+  it('drops an event whose times cannot be understood', () => {
+    expect(parseEvents({ items: [{ id: 'a', summary: 'Nonsense', start: {}, end: {} }] })).toEqual(
+      [],
+    )
+  })
+
+  it('drops an entry with no id, since nothing could key it', () => {
+    const { id: _dropped, ...anonymous } = timed
+    expect(parseEvents({ items: [anonymous] })).toEqual([])
+  })
+
+  it('puts all-day entries first and the rest in the order the day happens', () => {
+    const afternoon = {
+      id: 'afternoon',
+      summary: 'Review',
+      start: { dateTime: new Date(2026, 7, 21, 14, 0).toISOString() },
+      end: { dateTime: new Date(2026, 7, 21, 15, 0).toISOString() },
+    }
+    const allDay = {
+      id: 'all-day',
+      summary: 'Leave',
+      start: { date: '2026-08-21' },
+      end: { date: '2026-08-22' },
+    }
+    const order = parseEvents({ items: [afternoon, timed, allDay] }).map((event) => event.id)
+    expect(order).toEqual(['all-day', 'invented-1', 'afternoon'])
+  })
+
+  it('keeps the location and the link back to Google', () => {
+    const full = { ...timed, location: 'Room 2', htmlLink: 'https://example.com/event' }
+    expect(parseEvents({ items: [full] })[0]).toMatchObject({
+      location: 'Room 2',
+      url: 'https://example.com/event',
+    })
+  })
+
+  it.each([
+    ['a response with no items', {}],
+    ['items that are not a list', { items: 'none' }],
+    ['not an object at all', 'nothing'],
+    ['null', null],
+  ])('reads %s as an empty day rather than throwing', (_label, value) => {
+    expect(parseEvents(value)).toEqual([])
+  })
+
+  it('skips one unreadable entry rather than losing the whole day', () => {
+    expect(parseEvents({ items: [timed, null, 42, { id: 'b' }] })).toHaveLength(1)
   })
 })

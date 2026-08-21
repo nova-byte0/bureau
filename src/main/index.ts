@@ -7,6 +7,7 @@ import type {
   AppConfig,
   GoogleStatus,
   SearchResult,
+  TodayEvents,
   TagCount,
   VaultChange,
   VaultGraph,
@@ -14,7 +15,15 @@ import type {
   VaultSnapshot,
 } from '../shared/types'
 import type { GoogleTokens } from './google'
-import { authorize, parseTokens, serializeTokens } from './google'
+import {
+  authorize,
+  dayWindow,
+  fetchEvents,
+  needsRefresh,
+  parseTokens,
+  refreshTokens,
+  serializeTokens,
+} from './google'
 import { backlinksTo, buildGraph, buildLinkTargets, unresolvedTargets } from './links'
 import { notesWithTag, search, tagIndex } from './search'
 import { DEFAULT_CONFIG, configFile, loadConfig, saveConfig, withGoogleClient } from './config'
@@ -369,6 +378,44 @@ async function connectGoogle(): Promise<GoogleStatus> {
   return googleStatus()
 }
 
+/**
+ * Today's events, fetched now and kept nowhere.
+ *
+ * Nothing is written to disk and nothing is held between calls: this is a view
+ * of somebody else's data, and the failure mode stays "shows nothing" rather
+ * than "shows something that stopped being true on Tuesday".
+ */
+async function todayEvents(): Promise<TodayEvents> {
+  const clientId = currentConfig?.googleClientId ?? null
+  if (clientId === null) return { state: 'error', message: 'No Google client id yet.' }
+  if (googleTokens === null) return { state: 'error', message: 'No Google account is connected.' }
+
+  const client = { clientId, clientSecret: currentConfig?.googleClientSecret ?? null }
+  try {
+    if (needsRefresh(googleTokens, Date.now())) {
+      const outcome = await refreshTokens(client, googleTokens)
+      if ('expired' in outcome) {
+        // The refresh token itself is dead — seven days, in Testing status.
+        // Forgetting it is the honest state: the window will show a Connect
+        // button rather than an account that cannot fetch anything.
+        await forgetTokens()
+        googleError = 'Google needs you to sign in again.'
+        return { state: 'error', message: googleError }
+      }
+      googleTokens = outcome.tokens
+      await storeTokens(outcome.tokens)
+    }
+
+    const events = await fetchEvents(googleTokens.accessToken, dayWindow(new Date()))
+    return { state: 'events', events }
+  } catch (error) {
+    return {
+      state: 'error',
+      message: error instanceof Error ? error.message : 'Could not reach Google.',
+    }
+  }
+}
+
 function registerHandlers(): void {
   ipcMain.handle('config:get', (): AppConfig => currentConfig ?? DEFAULT_CONFIG)
 
@@ -403,6 +450,8 @@ function registerHandlers(): void {
     await rereadGoogleClient()
     return connectGoogle()
   })
+
+  ipcMain.handle('calendar:today', (): Promise<TodayEvents> => todayEvents())
 
   ipcMain.handle('google:disconnect', async (): Promise<GoogleStatus> => {
     await forgetTokens()

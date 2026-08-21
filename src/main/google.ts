@@ -14,6 +14,7 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto'
+import type { CalendarEvent } from '../shared/types'
 import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
@@ -329,4 +330,202 @@ export async function authorize(
     throw new Error('Google returned no refresh token. Disconnect the app and connect again.')
   }
   return tokens
+}
+
+/* -- the calendar ---------------------------------------------------------- */
+
+const EVENTS_ENDPOINT = 'https://www.googleapis.com/calendar/v3/calendars/primary/events'
+
+/** Refresh a little early, so a token does not expire mid-request. */
+const REFRESH_SKEW_MS = 60 * 1000
+
+export function needsRefresh(tokens: GoogleTokens, now: number): boolean {
+  return tokens.expiresAt - now <= REFRESH_SKEW_MS
+}
+
+/**
+ * The tokens after a refresh, which is not simply the response.
+ *
+ * A refresh response carries a new access token and usually no refresh token,
+ * because the old one still works. Taking the response at face value would
+ * throw away the only credential that matters, so the previous one is kept
+ * unless Google actually sent a replacement.
+ */
+export function tokensAfterRefresh(
+  previous: GoogleTokens,
+  response: unknown,
+  now: number,
+): GoogleTokens | null {
+  const accessToken = stringField(response, 'access_token')
+  if (accessToken === null) return null
+  const lifetime = numberField(response, 'expires_in') ?? 0
+  return {
+    accessToken,
+    refreshToken: stringField(response, 'refresh_token') ?? previous.refreshToken,
+    expiresAt: now + lifetime * 1000,
+    email: previous.email,
+  }
+}
+
+/**
+ * Expired means the refresh token itself is dead and only consent will fix it.
+ *
+ * Worth its own outcome rather than an exception, because it is the ordinary
+ * case here and not an error: an OAuth app in Testing status issues refresh
+ * tokens that stop working after seven days. A network that is merely down
+ * still throws, because forgetting a good token over a flaky connection would
+ * mean signing in again every time the wifi drops.
+ */
+export type RefreshOutcome = { readonly tokens: GoogleTokens } | { readonly expired: true }
+
+export async function refreshTokens(
+  client: GoogleClient,
+  previous: GoogleTokens,
+): Promise<RefreshOutcome> {
+  const fields: Record<string, string> = {
+    client_id: client.clientId,
+    refresh_token: previous.refreshToken,
+    grant_type: 'refresh_token',
+  }
+  if (client.clientSecret !== null) fields['client_secret'] = client.clientSecret
+
+  const response = await fetch(TOKEN_ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(fields).toString(),
+  })
+
+  // Google answers a dead or revoked refresh token with 400 invalid_grant.
+  if (response.status === 400 || response.status === 401) return { expired: true }
+  if (!response.ok) {
+    throw new Error(`Google refused to refresh the token (${String(response.status)}).`)
+  }
+
+  const tokens = tokensAfterRefresh(previous, await response.json(), Date.now())
+  if (tokens === null) throw new Error('Google returned no access token.')
+  return { tokens }
+}
+
+/**
+ * Today, as the two instants Google wants: local midnight to local midnight.
+ *
+ * Both are built from the local calendar date rather than by arithmetic on a
+ * timestamp, so the day is still one day long across a daylight-saving change
+ * and still lands correctly on the last of the month.
+ */
+export function dayWindow(now: Date): { readonly timeMin: string; readonly timeMax: string } {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+  return { timeMin: start.toISOString(), timeMax: end.toISOString() }
+}
+
+/**
+ * Midnight of an all-day event's date, in the timezone you are standing in.
+ *
+ * `new Date('2026-08-21')` is midnight UTC, which for anyone west of Greenwich
+ * is the evening before — an all-day event that shows up on the wrong day. The
+ * parts are pulled out and handed to the local constructor instead.
+ */
+function startOfLocalDay(dateText: string): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateText)
+  if (match === null) return null
+  const [, year, month, day] = match
+  if (year === undefined || month === undefined || day === undefined) return null
+  const date = new Date(Number(year), Number(month) - 1, Number(day))
+  return Number.isNaN(date.getTime()) ? null : date.toISOString()
+}
+
+/** An instant out of `{ dateTime }` or `{ date }`, whichever Google used. */
+function instantFrom(value: unknown): { readonly iso: string; readonly allDay: boolean } | null {
+  const dateTime = stringField(value, 'dateTime')
+  if (dateTime !== null) {
+    const parsed = new Date(dateTime)
+    return Number.isNaN(parsed.getTime()) ? null : { iso: parsed.toISOString(), allDay: false }
+  }
+
+  const date = stringField(value, 'date')
+  if (date === null) return null
+  const iso = startOfLocalDay(date)
+  return iso === null ? null : { iso, allDay: true }
+}
+
+function field(value: unknown, key: string): unknown {
+  if (typeof value !== 'object' || value === null) return null
+  return (value as Record<string, unknown>)[key]
+}
+
+/** True when the entry is one you personally said no to. */
+function declinedByYou(item: unknown): boolean {
+  const attendees = field(item, 'attendees')
+  if (!Array.isArray(attendees)) return false
+  return (attendees as readonly unknown[]).some(
+    (attendee) =>
+      field(attendee, 'self') === true && stringField(attendee, 'responseStatus') === 'declined',
+  )
+}
+
+/**
+ * Google's answer, turned into the handful of events worth showing.
+ *
+ * Three things are dropped, each because showing it would misdescribe the day:
+ * an event cancelled since it was created, one you personally declined, and one
+ * whose times cannot be understood. An event with no summary is kept — it is
+ * still an hour of your day — and given a name so it is not a blank row.
+ */
+export function parseEvents(value: unknown): readonly CalendarEvent[] {
+  const items = field(value, 'items')
+  if (!Array.isArray(items)) return []
+
+  const events: CalendarEvent[] = []
+  for (const item of items as readonly unknown[]) {
+    const id = stringField(item, 'id')
+    if (id === null) continue
+    if (stringField(item, 'status') === 'cancelled') continue
+    if (declinedByYou(item)) continue
+
+    const start = instantFrom(field(item, 'start'))
+    const end = instantFrom(field(item, 'end'))
+    if (start === null || end === null) continue
+
+    events.push({
+      id,
+      title: stringField(item, 'summary') ?? '(no title)',
+      start: start.iso,
+      end: end.iso,
+      allDay: start.allDay,
+      location: stringField(item, 'location'),
+      url: stringField(item, 'htmlLink'),
+    })
+  }
+
+  // All-day first, then in the order the day happens. Google sorts for us, but
+  // an order the screen depends on is not something to take on trust.
+  return events.sort((a, b) => {
+    if (a.allDay !== b.allDay) return a.allDay ? -1 : 1
+    return a.start.localeCompare(b.start) || a.title.localeCompare(b.title)
+  })
+}
+
+/**
+ * Ask for one day of the primary calendar.
+ *
+ * `singleEvents` expands a recurring event into the occurrence that falls
+ * today; without it a weekly standup arrives as a rule rather than a meeting.
+ */
+export async function fetchEvents(
+  accessToken: string,
+  day: { readonly timeMin: string; readonly timeMax: string },
+): Promise<readonly CalendarEvent[]> {
+  const url = new URL(EVENTS_ENDPOINT)
+  url.searchParams.set('timeMin', day.timeMin)
+  url.searchParams.set('timeMax', day.timeMax)
+  url.searchParams.set('singleEvents', 'true')
+  url.searchParams.set('orderBy', 'startTime')
+  url.searchParams.set('maxResults', '50')
+
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } })
+  if (!response.ok) {
+    throw new Error(`Google would not hand over the calendar (${String(response.status)}).`)
+  }
+  return parseEvents(await response.json())
 }
