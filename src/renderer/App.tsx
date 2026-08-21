@@ -124,7 +124,7 @@ export function App(): ReactElement {
     setSaveState(written ? 'clean' : 'failed')
     // Saving is what moves the modified time, so it is the moment to ask for
     // it again rather than leaving the line under the title saying yesterday.
-    if (written) setEditedAt(await window.bureau.noteEditedAt(outstanding.path))
+    if (written) setEditedAt(await window.bureau.noteEditedAt(outstanding.path).catch(() => null))
   }, [])
 
   const handleChange = useCallback(
@@ -562,16 +562,25 @@ export function App(): ReactElement {
   useEffect(() => {
     if (selected === null) return
     let cancelled = false
+    /*
+     * Two requests, deliberately not awaited together.
+     *
+     * The text is the note. When it was last edited is a line of small print
+     * under the title. Asking for both in one Promise.all made the small print
+     * able to stop the note opening at all — one rejected call and the editor
+     * sat on "Opening…" for ever. Nothing decorative may ever be in the way of
+     * the note itself.
+     */
     const load = async (): Promise<void> => {
-      const [contents, edited] = await Promise.all([
-        window.bureau.readNote(selected.path),
-        window.bureau.noteEditedAt(selected.path),
-      ])
-      if (cancelled) return
-      setText(contents ?? '')
-      setEditedAt(edited)
+      const contents = await window.bureau.readNote(selected.path)
+      if (!cancelled) setText(contents ?? '')
+    }
+    const loadEdited = async (): Promise<void> => {
+      const edited = await window.bureau.noteEditedAt(selected.path).catch(() => null)
+      if (!cancelled) setEditedAt(edited)
     }
     void load()
+    void loadEdited()
     return () => {
       cancelled = true
     }
