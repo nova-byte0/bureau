@@ -18,11 +18,19 @@
 
     <!-- Top Loop: Primary Terracotta Card -->
     <rect x="184" y="112" width="160" height="128" fill="#9E3623" />
-    <rect x="232" y="152" width="64" height="48" fill="#F6F3EE" /> <!-- Inner Slot Cutout -->
+    <!--
+      Inner Slot Cutout. Chamfered 6 units on each corner, the way a shelf edge
+      is eased rather than left as a knife edge. The chamfer is a constant
+      width on both slots, not a proportion of each, because a bevel is a cut
+      of a fixed depth and does not know how big the board is.
+      Outer silhouette stays 90 degrees throughout.
+    -->
+    <path d="M 238 152 L 290 152 L 296 158 L 296 194 L 290 200 L 238 200 L 232 194 L 232 158 Z" fill="#F6F3EE" />
 
     <!-- Bottom Loop: Burnt Ochre Secondary Card -->
     <rect x="184" y="240" width="184" height="160" fill="#D97724" />
-    <rect x="232" y="280" width="88" height="80" fill="#F6F3EE" /> <!-- Inner Slot Cutout -->
+    <!-- Inner Slot Cutout, chamfered to match -->
+    <path d="M 238 280 L 314 280 L 320 286 L 320 354 L 314 360 L 238 360 L 232 354 L 232 286 Z" fill="#F6F3EE" />
 
     <!-- Interlocking Shelf Notch Accent -->
     <rect x="136" y="232" width="96" height="16" fill="#2B2621" />
