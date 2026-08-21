@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { IpcRendererEvent } from 'electron'
-import type { AppConfig, BureauApi, VaultChange, VaultNote } from '../shared/types'
+import type { AppConfig, BureauApi, VaultChange, VaultNote, VaultSnapshot } from '../shared/types'
 
 /**
  * The bridge. Deliberately boring, and the only way the window can ask the
@@ -20,8 +20,8 @@ const bureau: BureauApi = {
 
   chooseVault: (): Promise<AppConfig> => ipcRenderer.invoke('vault:choose') as Promise<AppConfig>,
 
-  listNotes: (): Promise<readonly VaultNote[]> =>
-    ipcRenderer.invoke('vault:list') as Promise<readonly VaultNote[]>,
+  getVault: (): Promise<VaultSnapshot> =>
+    ipcRenderer.invoke('vault:snapshot') as Promise<VaultSnapshot>,
 
   setSidebarVisible: (visible: boolean): Promise<void> =>
     ipcRenderer.invoke('config:set-sidebar', visible) as Promise<void>,
@@ -32,8 +32,8 @@ const bureau: BureauApi = {
   writeNote: (path: string, text: string): Promise<boolean> =>
     ipcRenderer.invoke('note:write', path, text) as Promise<boolean>,
 
-  createNote: (): Promise<VaultNote | null> =>
-    ipcRenderer.invoke('note:create') as Promise<VaultNote | null>,
+  createNote: (title?: string): Promise<VaultNote | null> =>
+    ipcRenderer.invoke('note:create', title) as Promise<VaultNote | null>,
 
   renameNote: (path: string, title: string): Promise<VaultNote | null> =>
     ipcRenderer.invoke('note:rename', path, title) as Promise<VaultNote | null>,

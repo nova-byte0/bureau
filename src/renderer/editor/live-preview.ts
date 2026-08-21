@@ -47,6 +47,7 @@ const HIDDEN_MARKS = new Set([
   'QuoteMark',
   'LinkMark',
   'URL',
+  'WikiLinkMark',
 ])
 
 const HIDE = Decoration.replace({})

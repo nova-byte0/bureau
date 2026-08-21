@@ -7,6 +7,7 @@ import type { EditorView } from '@codemirror/view'
 import { Editor } from './editor/Editor'
 import type { FormatAction } from './editor/format'
 import { applyFormat } from './editor/format'
+import type { WikiLinkContext } from './editor/wikilink'
 import { Overlay } from './overlays/Overlay'
 import type { OverlayItem } from './overlays/Overlay'
 
@@ -145,6 +146,8 @@ export function App(): ReactElement {
   const [config, setConfig] = useState<AppConfig | null>(null)
   const [suggested, setSuggested] = useState<string | null>(null)
   const [notes, setNotes] = useState<readonly VaultNote[]>([])
+  // Where every `[[name]]` points, decided by main, which owns the index.
+  const [linkTargets, setLinkTargets] = useState<Readonly<Record<string, string>>>({})
   const [selected, setSelected] = useState<VaultNote | null>(null)
   const [text, setText] = useState<string | null>(null)
   const [saveState, setSaveState] = useState<SaveState>('clean')
@@ -230,6 +233,45 @@ export function App(): ReactElement {
     void run()
   }, [selected, draftName])
 
+  /**
+   * Follow a `[[link]]`: open the note it means, or write it.
+   *
+   * An unresolved link is not a broken one. Clicking it is how a note you had
+   * only referred to starts existing, which is the same "no decision at capture
+   * time" as the New note button — you already said what it is called.
+   */
+  const followWikiLink = useCallback(
+    (target: string): void => {
+      const run = async (): Promise<void> => {
+        await flush()
+
+        const existing = linkTargets[target.trim().toLowerCase()]
+        const open = existing === undefined ? undefined : notes.find((n) => n.path === existing)
+        if (open !== undefined) {
+          setText(null)
+          setSelected(open)
+          return
+        }
+
+        const created = await window.bureau.createNote(target)
+        if (created === null) return
+        setText(null)
+        setSelected(created)
+      }
+      void run()
+    },
+    [flush, linkTargets, notes],
+  )
+
+  const wiki = useMemo<WikiLinkContext>(
+    () => ({
+      isResolved: (target) => linkTargets[target.trim().toLowerCase()] !== undefined,
+      follow: followWikiLink,
+      titles: () => notes.map((note) => note.title),
+    }),
+    [linkTargets, followWikiLink, notes],
+  )
+
   const toggleSidebar = useCallback((): void => {
     if (config === null) return
     const next = !config.sidebarVisible
@@ -311,8 +353,10 @@ export function App(): ReactElement {
     if (vaultPath === null) return
     let cancelled = false
     const load = async (): Promise<void> => {
-      const found = await window.bureau.listNotes()
-      if (!cancelled) setNotes(found)
+      const snapshot = await window.bureau.getVault()
+      if (cancelled) return
+      setNotes(snapshot.notes)
+      setLinkTargets(snapshot.linkTargets)
     }
     void load()
     return () => {
@@ -344,6 +388,7 @@ export function App(): ReactElement {
   useEffect(() => {
     return window.bureau.onVaultChanged((change) => {
       setNotes(change.notes)
+      setLinkTargets(change.linkTargets)
       if (selected === null) return
 
       if (change.removed.includes(selected.path)) {
@@ -580,6 +625,7 @@ export function App(): ReactElement {
                 window.bureau.openExternal(url)
               }}
               viewRef={editorView}
+              wiki={wiki}
             />
           )}
         </section>

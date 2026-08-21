@@ -1,5 +1,6 @@
 import { parse as parseYaml } from 'yaml'
 import type { Heading, ParsedNote, Task, WikiLink } from '../shared/types'
+import { wikiLinkTarget } from '../shared/types'
 
 /**
  * Markdown in, facts out. One pass, and it never throws.
@@ -93,7 +94,7 @@ function readLink(inner: string, line: number): WikiLink | null {
 
   const hash = beforeAlias.indexOf('#')
   const heading = hash === -1 ? null : beforeAlias.slice(hash + 1).trim()
-  const target = (hash === -1 ? beforeAlias : beforeAlias.slice(0, hash)).trim()
+  const target = wikiLinkTarget(inner)
 
   // `[[#Heading]]` is a link within this note; `[[]]` is nothing at all.
   if (target === '' && heading === null) return null

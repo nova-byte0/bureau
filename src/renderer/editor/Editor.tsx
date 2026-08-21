@@ -3,6 +3,8 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorState } from '@codemirror/state'
 import { EditorView, drawSelection, keymap } from '@codemirror/view'
 import { followLinks, livePreview } from './live-preview'
+import type { WikiLinkContext } from './wikilink'
+import { wikiLinkSyntax, wikiLinks } from './wikilink'
 import { useEffect, useRef } from 'react'
 import type { ReactElement, RefObject } from 'react'
 
@@ -46,6 +48,7 @@ export function Editor({
   onChange,
   onOpenLink,
   viewRef,
+  wiki,
 }: {
   readonly initialText: string
   readonly onChange: (text: string) => void
@@ -56,6 +59,12 @@ export function Editor({
    * and nothing needs to re-render when the editor is rebuilt.
    */
   readonly viewRef: RefObject<EditorView | null>
+  /**
+   * Read through a ref on every use, because the vault changes underneath a
+   * note that stays open. Rebuilding the editor to learn about a new note
+   * would throw away undo history and the cursor.
+   */
+  readonly wiki: WikiLinkContext
 }): ReactElement {
   const host = useRef<HTMLDivElement | null>(null)
 
@@ -66,11 +75,13 @@ export function Editor({
   const openingText = useRef(initialText)
   const notify = useRef(onChange)
   const openLink = useRef(onOpenLink)
+  const wikiContext = useRef(wiki)
 
   useEffect(() => {
     notify.current = onChange
     openLink.current = onOpenLink
-  }, [onChange, onOpenLink])
+    wikiContext.current = wiki
+  }, [onChange, onOpenLink, wiki])
 
   useEffect(() => {
     const parent = host.current
@@ -86,8 +97,15 @@ export function Editor({
           EditorView.lineWrapping,
           // The GFM base, so task lists and strikethrough are parsed rather
           // than sitting there as literal text.
-          markdown({ base: markdownLanguage }),
+          markdown({ base: markdownLanguage, extensions: [wikiLinkSyntax] }),
           livePreview(),
+          wikiLinks({
+            isResolved: (target) => wikiContext.current.isResolved(target),
+            follow: (target) => {
+              wikiContext.current.follow(target)
+            },
+            titles: () => wikiContext.current.titles(),
+          }),
           followLinks((url) => {
             openLink.current(url)
           }),

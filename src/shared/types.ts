@@ -40,6 +40,21 @@ export interface VaultNote {
   readonly title: string
 }
 
+/**
+ * The note name out of the inside of a `[[wikilink]]`.
+ *
+ * `Target#Heading|shown text` is all three parts; only the first names a file.
+ * This lives here because both sides need it: the parser in main builds the
+ * index from it, and the editor in the window resolves a click with it. Per
+ * ARCHITECTURE, a helper moves to shared when it gets a second caller.
+ */
+export function wikiLinkTarget(inner: string): string {
+  const pipe = inner.indexOf('|')
+  const beforeAlias = pipe === -1 ? inner : inner.slice(0, pipe)
+  const hash = beforeAlias.indexOf('#')
+  return (hash === -1 ? beforeAlias : beforeAlias.slice(0, hash)).trim()
+}
+
 /** A `[[wikilink]]`, as written, before anything knows whether it resolves. */
 export interface WikiLink {
   /** The name as written: `Weekly review`, or `projects/Weekly review`. */
@@ -76,10 +91,23 @@ export interface ParsedNote {
   readonly tags: readonly string[]
 }
 
-/** What the main process reports when the vault changed underneath us. */
-export interface VaultChange {
+/** Everything the window needs to draw the vault. */
+export interface VaultSnapshot {
   /** The whole list, already sorted. Simpler than patching it in the window. */
   readonly notes: readonly VaultNote[]
+  /**
+   * Every name a `[[link]]` could be written as, lowercased, pointing at the
+   * file it means.
+   *
+   * Resolution lives in main, which owns the index. This is the answer rather
+   * than the rule, so the window can colour a link and follow a click without
+   * a round trip, and without a second implementation drifting from the first.
+   */
+  readonly linkTargets: Readonly<Record<string, string>>
+}
+
+/** What the main process reports when the vault changed underneath us. */
+export interface VaultChange extends VaultSnapshot {
   /** Notes that appeared or were edited on disk. */
   readonly touched: readonly string[]
   /** Notes that are gone. */
@@ -98,7 +126,7 @@ export interface BureauApi {
   readonly getSuggestedVault: () => Promise<string>
   readonly acceptSuggestedVault: () => Promise<AppConfig>
   readonly chooseVault: () => Promise<AppConfig>
-  readonly listNotes: () => Promise<readonly VaultNote[]>
+  readonly getVault: () => Promise<VaultSnapshot>
   readonly setSidebarVisible: (visible: boolean) => Promise<void>
   /** Null when the note cannot be read, or is not inside the vault. */
   readonly readNote: (path: string) => Promise<string | null>
@@ -108,7 +136,8 @@ export interface BureauApi {
    * Make an empty note under a name nothing else is using, and return it.
    * No name is asked for: the note titles itself once you write a heading.
    */
-  readonly createNote: () => Promise<VaultNote | null>
+  /** Optionally named, for a `[[link]]` to a note that does not exist yet. */
+  readonly createNote: (title?: string) => Promise<VaultNote | null>
   /**
    * Rename a note's file. Main turns the title into a safe filename, so the
    * window names a note, never a path. Null when refused.

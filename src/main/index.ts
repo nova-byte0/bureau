@@ -2,7 +2,8 @@ import { BrowserWindow, app, dialog, ipcMain, session, shell } from 'electron'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { FSWatcher } from 'chokidar'
-import type { AppConfig, VaultChange, VaultNote } from '../shared/types'
+import type { AppConfig, VaultChange, VaultNote, VaultSnapshot } from '../shared/types'
+import { buildLinkTargets } from './links'
 import { DEFAULT_CONFIG, configFile, loadConfig, saveConfig } from './config'
 import type { IndexedNote } from './vault'
 import {
@@ -170,9 +171,18 @@ async function createWindow(config: AppConfig): Promise<void> {
 /** How long the quit waits for the window to write out what it is holding. */
 const FLUSH_TIMEOUT_MS = 2000
 
+/**
+ * Recomputed on every change rather than kept in step by hand. It is one pass
+ * over an index that is already in memory, and a stale link map would send you
+ * to the wrong note.
+ */
+function vaultSnapshot(): VaultSnapshot {
+  return { notes: indexToVaultNotes(noteIndex), linkTargets: buildLinkTargets(noteIndex) }
+}
+
 function notifyVaultChanged(touched: readonly string[], removed: readonly string[]): void {
   if (mainWindow === null || mainWindow.isDestroyed()) return
-  const change: VaultChange = { notes: indexToVaultNotes(noteIndex), touched, removed }
+  const change: VaultChange = { ...vaultSnapshot(), touched, removed }
   mainWindow.webContents.send('vault:changed', change)
 }
 
@@ -272,7 +282,7 @@ function registerHandlers(): void {
     return setVaultPath(chosen)
   })
 
-  ipcMain.handle('vault:list', (): readonly VaultNote[] => indexToVaultNotes(noteIndex))
+  ipcMain.handle('vault:snapshot', (): VaultSnapshot => vaultSnapshot())
 
   ipcMain.handle('note:read', async (_event, notePath: unknown): Promise<string | null> => {
     if (typeof notePath !== 'string') return null
@@ -306,11 +316,14 @@ function registerHandlers(): void {
     },
   )
 
-  ipcMain.handle('note:create', async (): Promise<VaultNote | null> => {
+  ipcMain.handle('note:create', async (_event, title: unknown): Promise<VaultNote | null> => {
     const vaultPath = currentConfig?.vaultPath
     if (vaultPath === undefined || vaultPath === null) return null
 
-    const created = await createNote(vaultPath)
+    // A name only arrives when following a link to a note nobody has written.
+    const wanted = typeof title === 'string' && title.trim() !== '' ? title : undefined
+    const created =
+      wanted === undefined ? await createNote(vaultPath) : await createNote(vaultPath, wanted)
     if (created === null) return null
 
     const indexed = await indexNote(vaultPath, created)
