@@ -3,6 +3,7 @@ import type { IpcRendererEvent } from 'electron'
 import type {
   AppConfig,
   BureauApi,
+  CalendarEvent,
   GoogleStatus,
   TodayEvents,
   TodayTask,
@@ -87,6 +88,12 @@ const bureau: BureauApi = {
 
   getTodayTasks: (): Promise<readonly TodayTask[]> =>
     ipcRenderer.invoke('vault:today-tasks') as Promise<readonly TodayTask[]>,
+
+  getEventNotes: (): Promise<Readonly<Record<string, string>>> =>
+    ipcRenderer.invoke('vault:event-notes') as Promise<Readonly<Record<string, string>>>,
+
+  openEventNote: (event: CalendarEvent): Promise<VaultNote | null> =>
+    ipcRenderer.invoke('note:for-event', event) as Promise<VaultNote | null>,
 
   openExternal: (url: string): void => {
     ipcRenderer.send('link:open', url)

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import type { FSWatcher } from 'chokidar'
 import type {
   AppConfig,
+  CalendarEvent,
   GoogleStatus,
   SearchResult,
   TodayEvents,
@@ -26,11 +27,21 @@ import {
   serializeTokens,
 } from './google'
 import { backlinksTo, buildGraph, buildLinkTargets, unresolvedTargets } from './links'
-import { DAILY_TASK_DAYS, notesWithTag, recentDailyTasks, search, tagIndex } from './search'
+import {
+  DAILY_TASK_DAYS,
+  eventNotes,
+  notesWithTag,
+  recentDailyTasks,
+  search,
+  tagIndex,
+} from './search'
+import { googleEventKey } from '../shared/types'
 import { DEFAULT_CONFIG, configFile, loadConfig, saveConfig, withGoogleClient } from './config'
 import type { IndexedNote } from './vault'
 import {
   buildIndex,
+  eventNoteBaseName,
+  eventNoteText,
   isoDate,
   createNote,
   ensureVault,
@@ -418,6 +429,79 @@ async function todayEvents(): Promise<TodayEvents> {
   }
 }
 
+/**
+ * An event as the window sent it back, checked before anything is done with it.
+ *
+ * Main does not keep the events it fetched — nothing is cached — so the window
+ * has to hand one back to ask for its note. That makes it input, and input
+ * from the window is checked here like everything else that crosses the
+ * bridge, even though the window is our own code.
+ */
+function eventFromWindow(value: unknown): CalendarEvent | null {
+  if (typeof value !== 'object' || value === null) return null
+  const record = value as Record<string, unknown>
+
+  const id = record['id']
+  const title = record['title']
+  const start = record['start']
+  const end = record['end']
+  const allDay = record['allDay']
+  if (typeof id !== 'string' || id === '') return null
+  if (typeof title !== 'string' || title === '') return null
+  if (typeof start !== 'string' || typeof end !== 'string') return null
+  if (typeof allDay !== 'boolean') return null
+
+  return { id, title, start, end, allDay, location: null, url: null }
+}
+
+function asVaultNote(indexed: IndexedNote): VaultNote {
+  return { path: indexed.path, relativePath: indexed.relativePath, title: indexed.parsed.title }
+}
+
+/**
+ * The note about an event: the one that already claims it, or a new one.
+ *
+ * Nothing is moved and nothing is rewritten. A note that already says it is
+ * about this event is opened as it stands, and if there is none, one is
+ * written — once. Which is the whole of the join: the calendar never touches
+ * your notes, and your notes are where the writing lives.
+ */
+async function openEventNote(event: CalendarEvent): Promise<VaultNote | null> {
+  const vaultPath = currentConfig?.vaultPath
+  if (vaultPath === undefined || vaultPath === null) return null
+
+  const key = googleEventKey(event.id)
+  const claimed = eventNotes(noteIndex)[key]
+  if (claimed !== undefined) {
+    const already = noteIndex.get(claimed)
+    if (already !== undefined) return asVaultNote(already)
+  }
+
+  const start = new Date(event.start)
+  const day = Number.isNaN(start.getTime()) ? isoDate(new Date()) : isoDate(start)
+  const baseName = eventNoteBaseName(event.title, day)
+  if (baseName === null) return null
+
+  const created = await createNote(vaultPath, baseName)
+  if (created === null) return null
+
+  try {
+    await writeNote(created, eventNoteText(event, key))
+  } catch {
+    // The file exists but is empty. Leaving it is better than deleting a file
+    // the user can see, and opening it still puts them somewhere to write.
+    return null
+  }
+
+  // We wrote it, so the watcher will ignore its own echo and never index it.
+  const indexed = await indexNote(vaultPath, created)
+  if (indexed === null) return null
+  noteIndex.set(created, indexed)
+  notifyVaultChanged([created], [])
+
+  return asVaultNote(indexed)
+}
+
 function registerHandlers(): void {
   ipcMain.handle('config:get', (): AppConfig => currentConfig ?? DEFAULT_CONFIG)
 
@@ -462,6 +546,14 @@ function registerHandlers(): void {
    * take the rest of the day off the screen. One half can fail while the other
    * still shows.
    */
+  ipcMain.handle('vault:event-notes', (): Readonly<Record<string, string>> => eventNotes(noteIndex))
+
+  ipcMain.handle('note:for-event', async (_event, value: unknown): Promise<VaultNote | null> => {
+    const wanted = eventFromWindow(value)
+    if (wanted === null) return null
+    return openEventNote(wanted)
+  })
+
   ipcMain.handle('vault:today-tasks', (): readonly TodayTask[] => {
     const now = new Date()
     const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (DAILY_TASK_DAYS - 1))

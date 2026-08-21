@@ -213,6 +213,18 @@ export interface TodayTask {
 }
 
 /**
+ * How a note says which event it is about.
+ *
+ * The provider is part of the key rather than assumed, so an Outlook event
+ * cannot one day collide with a Google one that happens to share an id. This
+ * lives here because both sides need it: main writes it into frontmatter, and
+ * the window builds it to ask whether a note already exists.
+ */
+export function googleEventKey(eventId: string): string {
+  return `google:${eventId}`
+}
+
+/**
  * What today looks like, or why it could not be found out.
  *
  * Never both, and never stale: nothing is cached to disk, so a day that cannot
@@ -284,6 +296,16 @@ export interface BureauApi {
    * works with no network and no account: your own text always shows.
    */
   readonly getTodayTasks: () => Promise<readonly TodayTask[]>
+  /**
+   * Every note that claims an event, keyed by what it claims. Read out of
+   * frontmatter, so the file on disk is what decides, as always.
+   */
+  readonly getEventNotes: () => Promise<Readonly<Record<string, string>>>
+  /**
+   * The note about this event: opened if it exists, written if it does not.
+   * Null when it could not be made.
+   */
+  readonly openEventNote: (event: CalendarEvent) => Promise<VaultNote | null>
   /** Hand a link to the OS browser. Main refuses anything but http and https. */
   readonly openExternal: (url: string) => void
   /** Subscribe to vault changes. Returns the function that unsubscribes. */

@@ -1,6 +1,13 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { dailyNoteDate, notesWithTag, recentDailyTasks, search, tagIndex } from './search'
+import {
+  dailyNoteDate,
+  eventNotes,
+  notesWithTag,
+  recentDailyTasks,
+  search,
+  tagIndex,
+} from './search'
 import type { IndexedNote } from './vault'
 
 const VAULT = join('C:', 'vault')
@@ -373,5 +380,76 @@ describe('recentDailyTasks', () => {
 
   it('finds nothing in an empty vault rather than failing', () => {
     expect(recentDailyTasks(indexOf(), '2026-08-15', '2026-08-21')).toEqual([])
+  })
+})
+
+/** An indexed note with frontmatter, which is where a claim on an event lives. */
+function claiming(
+  relativePath: string,
+  frontmatter: Record<string, unknown> | null,
+): [string, IndexedNote] {
+  const path = join(VAULT, ...relativePath.split('/'))
+  return [
+    path,
+    {
+      path,
+      relativePath,
+      text: '',
+      parsed: {
+        title: relativePath.replace(/\.md$/, ''),
+        frontmatter,
+        headings: [],
+        links: [],
+        tasks: [],
+        tags: [],
+      },
+    },
+  ]
+}
+
+describe('eventNotes', () => {
+  it('finds the note that claims an event', () => {
+    const index = indexOf(claiming('Design review 2026-08-21.md', { event: 'google:abc123' }))
+    expect(eventNotes(index)).toEqual({
+      'google:abc123': join(VAULT, 'Design review 2026-08-21.md'),
+    })
+  })
+
+  it('ignores notes with no frontmatter at all', () => {
+    expect(eventNotes(indexOf(claiming('An ordinary note.md', null)))).toEqual({})
+  })
+
+  it('ignores frontmatter that says nothing about an event', () => {
+    expect(eventNotes(indexOf(claiming('Note.md', { aliases: ['thing'] })))).toEqual({})
+  })
+
+  it.each([
+    ['a number', 42],
+    ['a list', ['google:abc']],
+    ['an empty string', ''],
+    ['null', null],
+  ])('ignores an event key that is %s', (_label, value) => {
+    expect(eventNotes(indexOf(claiming('Note.md', { event: value })))).toEqual({})
+  })
+
+  it('keeps claims on different events apart', () => {
+    const index = indexOf(
+      claiming('One.md', { event: 'google:one' }),
+      claiming('Two.md', { event: 'google:two' }),
+    )
+    expect(Object.keys(eventNotes(index)).sort()).toEqual(['google:one', 'google:two'])
+  })
+
+  it('picks the same one every time when two notes claim the same event', () => {
+    const index = indexOf(
+      claiming('Zebra.md', { event: 'google:abc' }),
+      claiming('Apple.md', { event: 'google:abc' }),
+    )
+    expect(eventNotes(index)['google:abc']).toBe(join(VAULT, 'Apple.md'))
+    expect(eventNotes(index)).toEqual(eventNotes(index))
+  })
+
+  it('finds nothing in an empty vault', () => {
+    expect(eventNotes(indexOf())).toEqual({})
   })
 })

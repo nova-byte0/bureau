@@ -94,6 +94,8 @@ export function App(): ReactElement {
   const [showToday, setShowToday] = useState(false)
   const [today, setToday] = useState<TodayEvents | null>(null)
   const [todayTasks, setTodayTasks] = useState<readonly TodayTask[]>([])
+  // Which events already have a note, read out of frontmatter by main.
+  const [eventNotes, setEventNotes] = useState<Readonly<Record<string, string>>>({})
   const [todayLoading, setTodayLoading] = useState(false)
   // When the day was last looked at. What is past and what is next is worked
   // out from this rather than from the clock, so the screen and the answer
@@ -353,6 +355,7 @@ export function App(): ReactElement {
     // beside the events rather than after them: Google being down must not
     // take your own notes off the screen.
     void window.bureau.getTodayTasks().then(setTodayTasks)
+    void window.bureau.getEventNotes().then(setEventNotes)
     void window.bureau
       .getToday()
       .then((result) => {
@@ -809,6 +812,7 @@ export function App(): ReactElement {
               status={googleStatus}
               today={today}
               tasks={todayTasks}
+              eventNotes={eventNotes}
               loading={todayLoading}
               now={todayAt}
               onRefresh={loadToday}
@@ -821,6 +825,14 @@ export function App(): ReactElement {
               onOpenTask={(path, line) => {
                 setShowToday(false)
                 openAt(path, line)
+              }}
+              onOpenEventNote={(event) => {
+                void window.bureau.openEventNote(event).then((note) => {
+                  if (note === null) return
+                  setShowToday(false)
+                  setText(null)
+                  setSelected(note)
+                })
               }}
             />
           ) : showGraph ? (

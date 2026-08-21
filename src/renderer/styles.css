@@ -1004,3 +1004,29 @@ body {
   color: var(--ink-quiet);
   font-size: 0.72rem;
 }
+
+/* The join: a meeting, and the note about it. Says which it will do before
+   you click, because a button that sometimes creates and sometimes opens and
+   looks the same either way is one you press cautiously. */
+.today__note-link {
+  flex: none;
+  font: inherit;
+  font-size: 0.75rem;
+  padding: 0.15rem 0.5rem;
+  border: 1px dashed var(--rule);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-quiet);
+  cursor: pointer;
+}
+
+.today__note-link:hover {
+  border-style: solid;
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.today__note-link--has {
+  border-style: solid;
+  color: var(--accent);
+}

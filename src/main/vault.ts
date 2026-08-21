@@ -2,7 +2,7 @@ import { watch } from 'chokidar'
 import type { FSWatcher } from 'chokidar'
 import { mkdir, open, readFile, readdir, rename, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
-import type { ParsedNote, VaultNote } from '../shared/types'
+import type { CalendarEvent, ParsedNote, VaultNote } from '../shared/types'
 import { parseNote } from './parse'
 
 const MARKDOWN = '.md'
@@ -459,4 +459,56 @@ export async function openDailyNote(
   }
 
   return { notePath, templatePath }
+}
+
+/**
+ * What a note about an event is called: its title, then the day it is on.
+ *
+ * The date is in the name because two standups a fortnight apart are two
+ * notes, and a note called "Standup" would be whichever one you wrote first.
+ * It lives at the top of the vault like every other note — putting meetings in
+ * a folder would be a filing decision made on your behalf.
+ */
+export function eventNoteBaseName(title: string, date: string): string | null {
+  const name = fileNameFor(`${title} ${date}`)
+  return name === null ? null : name.slice(0, -MARKDOWN.length)
+}
+
+/** The clock part of an instant, 24-hour, in the timezone you are standing in. */
+function clockTime(when: Date): string {
+  return `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`
+}
+
+/**
+ * The note Bureau writes for a meeting, once, and never touches again.
+ *
+ * The frontmatter records what the event was when the note was made: which
+ * event, what day, what time. It is not kept in step with Google afterwards
+ * and is not meant to be — it is a note about a meeting, and if the meeting
+ * moves, what you wrote about it still happened at the time you wrote it. The
+ * `event` key is the only part the app reads back, and it is what lets a
+ * second click open this note instead of writing another one.
+ *
+ * Everything is quoted, because YAML would otherwise read `14:00` as a number
+ * in base sixty and `google:abc` as the start of a mapping.
+ *
+ * The tag is `#meeting` and nothing cleverer. Whether something is work or
+ * personal cannot be told from the title of an event on one calendar without
+ * guessing, and a tag that is wrong a third of the time is one you learn to
+ * distrust. It is your note: another tag is a keystroke, and the tag index
+ * picks it up the moment you type it.
+ */
+export function eventNoteText(event: CalendarEvent, key: string): string {
+  const start = new Date(event.start)
+  const end = new Date(event.end)
+  const readable = Number.isNaN(start.getTime()) ? null : start
+
+  const front = [`event: '${key}'`]
+  if (readable !== null) front.push(`date: '${isoDate(readable)}'`)
+  if (readable !== null && !event.allDay) {
+    front.push(`start: '${clockTime(readable)}'`)
+    if (!Number.isNaN(end.getTime())) front.push(`end: '${clockTime(end)}'`)
+  }
+
+  return ['---', ...front, '---', '', `# ${event.title}`, '', '#meeting', '', ''].join('\n')
 }

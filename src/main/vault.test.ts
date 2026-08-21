@@ -8,6 +8,8 @@ import {
   DAILY_TEMPLATE,
   buildIndex,
   createNote,
+  eventNoteBaseName,
+  eventNoteText,
   fillTemplate,
   isoDate,
   openDailyNote,
@@ -727,5 +729,80 @@ describe('openDailyNote', () => {
       const { mtimeMs } = await stat(path)
       expect(isOwnEcho(path, mtimeMs)).toBe(true)
     }
+  })
+})
+
+describe('eventNoteBaseName', () => {
+  it('is the title and the day, so two standups are two notes', () => {
+    expect(eventNoteBaseName('Standup', '2026-08-21')).toBe('Standup 2026-08-21')
+  })
+
+  it('takes out what a filename cannot hold', () => {
+    expect(eventNoteBaseName('Review: phase 1/2?', '2026-08-21')).toBe(
+      'Review phase 1 2 2026-08-21',
+    )
+  })
+
+  it('gives back no name when nothing usable is left', () => {
+    expect(eventNoteBaseName('///', '')).toBeNull()
+  })
+})
+
+describe('eventNoteText', () => {
+  const event = {
+    id: 'invented1',
+    title: 'Design review',
+    start: new Date(2026, 7, 21, 14, 0).toISOString(),
+    end: new Date(2026, 7, 21, 15, 30).toISOString(),
+    allDay: false,
+    location: null,
+    url: null,
+  }
+
+  it('records which event it is about, which is the only part read back', () => {
+    expect(eventNoteText(event, 'google:invented1')).toContain("event: 'google:invented1'")
+  })
+
+  it('records the day and the local clock times', () => {
+    const text = eventNoteText(event, 'google:invented1')
+    expect(text).toContain("date: '2026-08-21'")
+    expect(text).toContain("start: '14:00'")
+    expect(text).toContain("end: '15:30'")
+  })
+
+  it('quotes everything, so YAML cannot read a time as a number', () => {
+    const text = eventNoteText(event, 'google:invented1')
+    expect(text).not.toContain('start: 14:00')
+  })
+
+  it('gives an all-day event a date and no clock times', () => {
+    const allDay = { ...event, allDay: true, start: new Date(2026, 7, 21).toISOString() }
+    const text = eventNoteText(allDay, 'google:invented1')
+    expect(text).toContain("date: '2026-08-21'")
+    expect(text).not.toContain('start:')
+    expect(text).not.toContain('end:')
+  })
+
+  it('opens with frontmatter the parser will read', () => {
+    expect(eventNoteText(event, 'google:invented1').startsWith('---\n')).toBe(true)
+  })
+
+  it('titles the note after the meeting', () => {
+    expect(eventNoteText(event, 'google:invented1')).toContain('# Design review')
+  })
+
+  it('tags it as a meeting and does not guess at anything else', () => {
+    const text = eventNoteText(event, 'google:invented1')
+    expect(text).toContain('#meeting')
+    expect(text).not.toContain('#work')
+    expect(text).not.toContain('#personal')
+  })
+
+  it('still writes a usable note when the times make no sense', () => {
+    const broken = { ...event, start: 'not a date', end: 'not a date' }
+    const text = eventNoteText(broken, 'google:invented1')
+    expect(text).toContain("event: 'google:invented1'")
+    expect(text).toContain('# Design review')
+    expect(text).not.toContain('date:')
   })
 })

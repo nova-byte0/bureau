@@ -8,6 +8,7 @@
  */
 
 import type { CalendarEvent, TodayTask } from '../shared/types'
+import { googleEventKey } from '../shared/types'
 
 /**
  * Where an event sits relative to now.
@@ -27,6 +28,13 @@ export interface EventRow {
   readonly phase: EventPhase
   readonly location: string | null
   readonly url: string | null
+  /** True when a note in the vault already says it is about this event. */
+  readonly hasNote: boolean
+  /**
+   * The event itself, because main keeps none of them: asking for the note
+   * means handing the event back across the bridge.
+   */
+  readonly event: CalendarEvent
 }
 
 /** The time in the format this machine writes times in. */
@@ -45,7 +53,11 @@ function phaseOf(event: CalendarEvent, now: number): EventPhase {
   return start <= now ? 'now' : 'later'
 }
 
-export function eventRows(events: readonly CalendarEvent[], now: Date): readonly EventRow[] {
+export function eventRows(
+  events: readonly CalendarEvent[],
+  now: Date,
+  notes: Readonly<Record<string, string>> = {},
+): readonly EventRow[] {
   const at = now.getTime()
   return events.map((event) => ({
     id: event.id,
@@ -54,6 +66,8 @@ export function eventRows(events: readonly CalendarEvent[], now: Date): readonly
     phase: phaseOf(event, at),
     location: event.location,
     url: event.url,
+    hasNote: notes[googleEventKey(event.id)] !== undefined,
+    event,
   }))
 }
 

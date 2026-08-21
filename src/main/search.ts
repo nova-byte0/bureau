@@ -216,3 +216,29 @@ export function recentDailyTasks(
   // are most likely to still mean.
   return found.sort((a, b) => b.date.localeCompare(a.date) || a.line - b.line)
 }
+
+/**
+ * Which note is about which event, read out of frontmatter.
+ *
+ * Computed from the files every time, like backlinks and tags: there is no
+ * table of attachments anywhere, and deleting the index loses nothing. A note
+ * claims an event by saying so in its own frontmatter, which means the claim
+ * travels with the note, survives a rename, and can be edited or removed with
+ * any text editor.
+ *
+ * If two notes claim the same event — copy a note, keep the frontmatter — the
+ * first by path wins, so the answer is at least stable between launches.
+ */
+export function eventNotes(
+  notes: ReadonlyMap<string, IndexedNote>,
+): Readonly<Record<string, string>> {
+  const claimed: Record<string, string> = {}
+
+  for (const note of [...notes.values()].sort((a, b) => a.path.localeCompare(b.path))) {
+    const key: unknown = note.parsed.frontmatter?.['event']
+    if (typeof key !== 'string' || key === '') continue
+    claimed[key] ??= note.path
+  }
+
+  return claimed
+}

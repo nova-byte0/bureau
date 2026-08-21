@@ -240,3 +240,33 @@ describe('isoDay', () => {
     expect(isoDay(lateAtNight)).toBe('2026-01-01')
   })
 })
+
+describe('eventRows and the note that goes with an event', () => {
+  it('knows when a note already claims the event', () => {
+    const rows = eventRows([event({ id: 'abc' })], at(8), {
+      'google:abc': String.raw`C:\vault\Design review 2026-08-21.md`,
+    })
+    expect(rows[0]?.hasNote).toBe(true)
+  })
+
+  it('knows when nothing claims it', () => {
+    expect(eventRows([event({ id: 'abc' })], at(8), {})[0]?.hasNote).toBe(false)
+  })
+
+  it('is not fooled by a note claiming a different event', () => {
+    const rows = eventRows([event({ id: 'abc' })], at(8), {
+      'google:xyz': String.raw`C:\vault\Other.md`,
+    })
+    expect(rows[0]?.hasNote).toBe(false)
+  })
+
+  it('does not mistake a bare id for a key', () => {
+    expect(
+      eventRows([event({ id: 'abc' })], at(8), { abc: String.raw`C:\vault\Other.md` })[0]?.hasNote,
+    ).toBe(false)
+  })
+
+  it('carries the event, since main kept none of them', () => {
+    expect(eventRows([event({ id: 'abc' })], at(8))[0]?.event.id).toBe('abc')
+  })
+})

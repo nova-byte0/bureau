@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import type { GoogleStatus, TodayEvents, TodayTask } from '../shared/types'
+import type { CalendarEvent, GoogleStatus, TodayEvents, TodayTask } from '../shared/types'
 import { eventRows, isoDay, taskRows, todayLabel, todaySummary } from './today-rows'
 
 /**
@@ -16,16 +16,20 @@ export function Today({
   status,
   today,
   tasks,
+  eventNotes,
   loading,
   now,
   onRefresh,
   onConnect,
   onOpenLink,
   onOpenTask,
+  onOpenEventNote,
 }: {
   readonly status: GoogleStatus
   readonly today: TodayEvents | null
   readonly tasks: readonly TodayTask[]
+  /** Which events already have a note, so the button can say which it will do. */
+  readonly eventNotes: Readonly<Record<string, string>>
   readonly loading: boolean
   /** Passed in rather than read here, so what is shown is a pure function of it. */
   readonly now: Date
@@ -33,8 +37,9 @@ export function Today({
   readonly onConnect: () => void
   readonly onOpenLink: (url: string) => void
   readonly onOpenTask: (path: string, line: number) => void
+  readonly onOpenEventNote: (event: CalendarEvent) => void
 }): ReactElement {
-  const rows = today?.state === 'events' ? eventRows(today.events, now) : []
+  const rows = today?.state === 'events' ? eventRows(today.events, now, eventNotes) : []
   const tasksToDo = taskRows(tasks, isoDay(now))
 
   return (
@@ -83,6 +88,22 @@ export function Today({
                 <span className="today__title">{row.title}</span>
                 {row.location !== null && <span className="today__where">{row.location}</span>}
               </span>
+              <button
+                type="button"
+                className={
+                  row.hasNote ? 'today__note-link today__note-link--has' : 'today__note-link'
+                }
+                title={
+                  row.hasNote
+                    ? 'Open the note about this meeting'
+                    : 'Write a note about this meeting'
+                }
+                onClick={() => {
+                  onOpenEventNote(row.event)
+                }}
+              >
+                {row.hasNote ? 'Open note' : 'Note'}
+              </button>
               {row.url !== null && (
                 <button
                   type="button"
