@@ -1,12 +1,13 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { AppConfig, BureauApi, VaultNote } from '../shared/types'
+import type { IpcRendererEvent } from 'electron'
+import type { AppConfig, BureauApi, VaultChange, VaultNote } from '../shared/types'
 
 /**
  * The bridge. Deliberately boring, and the only way the window can ask the
  * main process for anything.
  *
- * The casts are the seam: ipcRenderer.invoke cannot know what comes back, so
- * the contract is asserted here once and enforced by BureauApi everywhere else.
+ * The casts are the seam: ipcRenderer cannot know what crosses it, so the
+ * contract is asserted here once and enforced by BureauApi everywhere else.
  */
 const bureau: BureauApi = {
   getConfig: (): Promise<AppConfig> => ipcRenderer.invoke('config:get') as Promise<AppConfig>,
@@ -30,6 +31,30 @@ const bureau: BureauApi = {
 
   writeNote: (path: string, text: string): Promise<boolean> =>
     ipcRenderer.invoke('note:write', path, text) as Promise<boolean>,
+
+  onVaultChanged: (listener: (change: VaultChange) => void): (() => void) => {
+    const handler = (_event: IpcRendererEvent, change: unknown): void => {
+      listener(change as VaultChange)
+    }
+    ipcRenderer.on('vault:changed', handler)
+    return () => {
+      ipcRenderer.removeListener('vault:changed', handler)
+    }
+  },
+
+  onFlushRequested: (listener: () => void): (() => void) => {
+    const handler = (): void => {
+      listener()
+    }
+    ipcRenderer.on('notes:flush', handler)
+    return () => {
+      ipcRenderer.removeListener('notes:flush', handler)
+    }
+  },
+
+  reportFlushed: (): void => {
+    ipcRenderer.send('notes:flushed')
+  },
 }
 
 contextBridge.exposeInMainWorld('bureau', bureau)

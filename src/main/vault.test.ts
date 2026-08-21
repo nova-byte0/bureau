@@ -2,14 +2,18 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { FSWatcher } from 'chokidar'
+import { stat } from 'node:fs/promises'
 import {
   buildIndex,
   ensureVault,
   fallbackTitle,
   indexToVaultNotes,
   isInsideVault,
+  isOwnEcho,
   readNote,
   scanNotes,
+  watchVault,
   writeNote,
 } from './vault'
 
@@ -301,4 +305,127 @@ describe('fallbackTitle', () => {
   it('keeps dots that are part of the name', () => {
     expect(fallbackTitle(join('any', '2026-08-20.notes.md'))).toBe('2026-08-20.notes')
   })
+})
+
+describe('isOwnEcho', () => {
+  let vault: string
+
+  beforeEach(async () => {
+    vault = await mkdtemp(join(tmpdir(), 'bureau-echo-'))
+  })
+
+  afterEach(async () => {
+    await rm(vault, { recursive: true, force: true })
+  })
+
+  it('recognises a write this app just made', async () => {
+    const file = join(vault, 'Note.md')
+    await writeNote(file, 'text')
+    const { mtimeMs } = await stat(file)
+    expect(isOwnEcho(file, mtimeMs)).toBe(true)
+  })
+
+  it('only answers yes once, so a later edit is not swallowed', async () => {
+    const file = join(vault, 'Note.md')
+    await writeNote(file, 'text')
+    const { mtimeMs } = await stat(file)
+    expect(isOwnEcho(file, mtimeMs)).toBe(true)
+    expect(isOwnEcho(file, mtimeMs)).toBe(false)
+  })
+
+  it('does not recognise a different modification time', async () => {
+    const file = join(vault, 'Note.md')
+    await writeNote(file, 'text')
+    const { mtimeMs } = await stat(file)
+    expect(isOwnEcho(file, mtimeMs + 1000)).toBe(false)
+  })
+
+  it('does not recognise a file it never wrote', () => {
+    expect(isOwnEcho(join(vault, 'Never.md'), 12345)).toBe(false)
+  })
+})
+
+describe('watchVault', () => {
+  let vault: string
+  let watcher: FSWatcher | null = null
+  let touched: string[] = []
+  let removed: string[] = []
+
+  beforeEach(async () => {
+    vault = await mkdtemp(join(tmpdir(), 'bureau-watch-'))
+    touched = []
+    removed = []
+    const started = watchVault(vault, {
+      upsert: (notePath) => {
+        touched.push(notePath)
+      },
+      remove: (notePath) => {
+        removed.push(notePath)
+      },
+    })
+    // chokidar does its own first scan before it reports anything. Writing a
+    // file before that finishes is a race the test would lose intermittently.
+    await new Promise<void>((resolve) =>
+      started.once('ready', () => {
+        resolve()
+      }),
+    )
+    watcher = started
+  })
+
+  afterEach(async () => {
+    await watcher?.close()
+    watcher = null
+    await rm(vault, { recursive: true, force: true })
+  })
+
+  async function settle(check: () => boolean, timeoutMs = 8000): Promise<void> {
+    const started = Date.now()
+    while (!check()) {
+      if (Date.now() - started > timeoutMs) throw new Error('watcher did not report in time')
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+  }
+
+  it('reports a note that appears', async () => {
+    const file = join(vault, 'Appeared.md')
+    await writeFile(file, '# Appeared', 'utf8')
+    await settle(() => touched.includes(file))
+  }, 15000)
+
+  it('reports a note that is edited', async () => {
+    const file = join(vault, 'Edited.md')
+    await writeFile(file, '# One', 'utf8')
+    await settle(() => touched.includes(file))
+    touched = []
+    await writeFile(file, '# Two', 'utf8')
+    await settle(() => touched.includes(file))
+  }, 20000)
+
+  it('reports a note that is deleted', async () => {
+    const file = join(vault, 'Doomed.md')
+    await writeFile(file, '# Doomed', 'utf8')
+    await settle(() => touched.includes(file))
+    await rm(file)
+    await settle(() => removed.includes(file))
+  }, 20000)
+
+  it('says nothing about files that are not markdown', async () => {
+    const ignored = join(vault, 'photo.png')
+    const noticed = join(vault, 'Note.md')
+    await writeFile(ignored, 'not a note', 'utf8')
+    await writeFile(noticed, '# Note', 'utf8')
+    await settle(() => touched.includes(noticed))
+    expect(touched).not.toContain(ignored)
+  }, 15000)
+
+  it('says nothing about dot-directories', async () => {
+    await mkdir(join(vault, '.git'), { recursive: true })
+    const hidden = join(vault, '.git', 'COMMIT_EDITMSG.md')
+    const noticed = join(vault, 'Note.md')
+    await writeFile(hidden, 'internal', 'utf8')
+    await writeFile(noticed, '# Note', 'utf8')
+    await settle(() => touched.includes(noticed))
+    expect(touched).not.toContain(hidden)
+  }, 15000)
 })

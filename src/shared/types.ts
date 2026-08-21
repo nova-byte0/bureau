@@ -76,6 +76,16 @@ export interface ParsedNote {
   readonly tags: readonly string[]
 }
 
+/** What the main process reports when the vault changed underneath us. */
+export interface VaultChange {
+  /** The whole list, already sorted. Simpler than patching it in the window. */
+  readonly notes: readonly VaultNote[]
+  /** Notes that appeared or were edited on disk. */
+  readonly touched: readonly string[]
+  /** Notes that are gone. */
+  readonly removed: readonly string[]
+}
+
 /**
  * Exactly the messages the window may send to the main process.
  *
@@ -94,4 +104,12 @@ export interface BureauApi {
   readonly readNote: (path: string) => Promise<string | null>
   /** False when the write was refused or failed. Never throws at the window. */
   readonly writeNote: (path: string, text: string) => Promise<boolean>
+  /** Subscribe to vault changes. Returns the function that unsubscribes. */
+  readonly onVaultChanged: (listener: (change: VaultChange) => void) => () => void
+  /**
+   * Main asks the window to write anything outstanding before the app quits.
+   * The window must answer with reportFlushed, or the quit waits and gives up.
+   */
+  readonly onFlushRequested: (listener: () => void) => () => void
+  readonly reportFlushed: () => void
 }

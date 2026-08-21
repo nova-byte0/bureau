@@ -105,6 +105,9 @@ export function App(): ReactElement {
   const [selected, setSelected] = useState<VaultNote | null>(null)
   const [text, setText] = useState<string | null>(null)
   const [saveState, setSaveState] = useState<SaveState>('clean')
+  // Bumped when the open note changed on disk, to force a fresh read and a
+  // fresh editor rather than leaving a buffer that disagrees with the file.
+  const [reloadToken, setReloadToken] = useState(0)
 
   // What has been typed but not yet written, and the timer that will write it.
   const pending = useRef<{ path: string; text: string } | null>(null)
@@ -191,11 +194,38 @@ export function App(): ReactElement {
     return () => {
       cancelled = true
     }
+  }, [selected, reloadToken])
+
+  /**
+   * The file on disk is the truth.
+   *
+   * If the note you have open is edited outside the app, what is on screen is
+   * out of date, so anything unwritten is dropped and the file is read again.
+   * That is the rule stated plainly: where the app and the file disagree, the
+   * file is right and the app reloads.
+   */
+  useEffect(() => {
+    return window.bureau.onVaultChanged((change) => {
+      setNotes(change.notes)
+      if (selected === null) return
+
+      if (change.removed.includes(selected.path)) {
+        pending.current = null
+        setSelected(null)
+        setText(null)
+        return
+      }
+
+      if (change.touched.includes(selected.path)) {
+        pending.current = null
+        setSaveState('clean')
+        setReloadToken((token) => token + 1)
+      }
+    })
   }, [selected])
 
-  // Losing focus, or the page being torn down, is a good moment to stop
-  // holding unwritten text. This does not yet cover quitting outright: that
-  // needs a channel from main, which arrives with the watcher in slice 4.
+  // Losing focus or the page being torn down are good moments to stop holding
+  // unwritten text; quitting is handled by main asking us directly, below.
   useEffect(() => {
     const leave = (): void => {
       void flush()
@@ -206,6 +236,14 @@ export function App(): ReactElement {
       window.removeEventListener('blur', leave)
       window.removeEventListener('pagehide', leave)
     }
+  }, [flush])
+
+  useEffect(() => {
+    return window.bureau.onFlushRequested(() => {
+      void flush().finally(() => {
+        window.bureau.reportFlushed()
+      })
+    })
   }, [flush])
 
   if (config === null) {
@@ -293,7 +331,11 @@ export function App(): ReactElement {
           ) : text === null ? (
             <p className="status">Opening…</p>
           ) : (
-            <Editor key={selected.path} initialText={text} onChange={handleChange} />
+            <Editor
+              key={`${selected.path}:${String(reloadToken)}`}
+              initialText={text}
+              onChange={handleChange}
+            />
           )}
         </section>
       </div>

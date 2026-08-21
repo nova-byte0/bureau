@@ -1,4 +1,6 @@
-import { mkdir, open, readFile, readdir, rename } from 'node:fs/promises'
+import { watch } from 'chokidar'
+import type { FSWatcher } from 'chokidar'
+import { mkdir, open, readFile, readdir, rename, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, sep } from 'node:path'
 import type { ParsedNote, VaultNote } from '../shared/types'
 import { parseNote } from './parse'
@@ -104,6 +106,14 @@ export async function writeNote(notePath: string, text: string): Promise<void> {
     await handle.close()
   }
   await rename(temporary, notePath)
+
+  try {
+    const stats = await stat(notePath)
+    ownWrites.set(notePath, stats.mtimeMs)
+  } catch {
+    // If it cannot be stat'd we simply do not suppress the echo, and the note
+    // gets re-parsed for nothing. Harmless.
+  }
 }
 
 /** A note plus everything one pass over its text produced. */
@@ -162,4 +172,70 @@ export function indexToVaultNotes(index: ReadonlyMap<string, IndexedNote>): Vaul
       title: note.parsed.title,
     }))
     .sort((a, b) => a.relativePath.localeCompare(b.relativePath))
+}
+
+/**
+ * Modification times of writes this app made, so the watcher can recognise its
+ * own echo.
+ *
+ * Without this, saving a note produces a change event, which re-parses and
+ * re-renders the note you are typing in, and the cursor jumps. Editing feels
+ * haunted. Matching on the exact mtime means a genuine external edit a moment
+ * later has a different time and is not suppressed.
+ */
+const ownWrites = new Map<string, number>()
+
+/** Was this exact version written by us? Asking consumes the record. */
+export function isOwnEcho(notePath: string, mtimeMs: number): boolean {
+  if (ownWrites.get(notePath) !== mtimeMs) return false
+  ownWrites.delete(notePath)
+  return true
+}
+
+function isHidden(vaultPath: string, candidate: string): boolean {
+  if (candidate === vaultPath) return false
+  return relative(vaultPath, candidate)
+    .split(sep)
+    .some((part) => part.startsWith('.'))
+}
+
+function isMarkdown(candidate: string): boolean {
+  return candidate.toLowerCase().endsWith(MARKDOWN)
+}
+
+/**
+ * Watch the vault and report markdown that appears, changes or goes away.
+ *
+ * chokidar rather than node's own watcher, which is unreliable on Windows.
+ * awaitWriteFinish is what stops us reading a note an external editor is
+ * halfway through writing: Notepad does not write atomically the way we do.
+ */
+export function watchVault(
+  vaultPath: string,
+  on: {
+    readonly upsert: (notePath: string, mtimeMs: number | null) => void
+    readonly remove: (notePath: string) => void
+  },
+): FSWatcher {
+  const watcher = watch(vaultPath, {
+    // The index has just been built from the same files; replaying them all as
+    // additions would be a second scan for nothing.
+    ignoreInitial: true,
+    alwaysStat: true,
+    ignored: (candidate: string) => isHidden(vaultPath, candidate),
+    awaitWriteFinish: { stabilityThreshold: 150, pollInterval: 50 },
+  })
+
+  const upsert = (notePath: string, stats?: { mtimeMs: number }): void => {
+    if (!isMarkdown(notePath)) return
+    on.upsert(notePath, stats?.mtimeMs ?? null)
+  }
+
+  watcher.on('add', upsert)
+  watcher.on('change', upsert)
+  watcher.on('unlink', (notePath: string) => {
+    if (isMarkdown(notePath)) on.remove(notePath)
+  })
+
+  return watcher
 }

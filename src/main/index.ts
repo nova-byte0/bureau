@@ -1,7 +1,8 @@
 import { BrowserWindow, app, dialog, ipcMain, session, shell } from 'electron'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { AppConfig, VaultNote } from '../shared/types'
+import type { FSWatcher } from 'chokidar'
+import type { AppConfig, VaultChange, VaultNote } from '../shared/types'
 import { DEFAULT_CONFIG, configFile, loadConfig, saveConfig } from './config'
 import type { IndexedNote } from './vault'
 import {
@@ -10,7 +11,9 @@ import {
   indexNote,
   indexToVaultNotes,
   isInsideVault,
+  isOwnEcho,
   readNote,
+  watchVault,
   writeNote,
 } from './vault'
 
@@ -42,6 +45,7 @@ let currentConfig: AppConfig | null = null
  * written down: delete it and you lose the seconds it takes to rebuild.
  */
 let noteIndex = new Map<string, IndexedNote>()
+let watcher: FSWatcher | null = null
 let settingsFile = ''
 let pendingSave: NodeJS.Timeout | null = null
 
@@ -161,6 +165,65 @@ async function createWindow(config: AppConfig): Promise<void> {
   }
 }
 
+/** How long the quit waits for the window to write out what it is holding. */
+const FLUSH_TIMEOUT_MS = 2000
+
+function notifyVaultChanged(touched: readonly string[], removed: readonly string[]): void {
+  if (mainWindow === null || mainWindow.isDestroyed()) return
+  const change: VaultChange = { notes: indexToVaultNotes(noteIndex), touched, removed }
+  mainWindow.webContents.send('vault:changed', change)
+}
+
+async function handleUpsert(notePath: string, mtimeMs: number | null): Promise<void> {
+  const vaultPath = currentConfig?.vaultPath
+  if (vaultPath === undefined || vaultPath === null) return
+  // Our own save, coming back at us. Re-parsing here would fight the cursor.
+  if (mtimeMs !== null && isOwnEcho(notePath, mtimeMs)) return
+
+  const updated = await indexNote(vaultPath, notePath)
+  if (updated === null) return
+  noteIndex.set(notePath, updated)
+  notifyVaultChanged([notePath], [])
+}
+
+function handleRemove(notePath: string): void {
+  if (!noteIndex.delete(notePath)) return
+  notifyVaultChanged([], [notePath])
+}
+
+async function startWatching(vaultPath: string): Promise<void> {
+  await watcher?.close()
+  watcher = watchVault(vaultPath, {
+    upsert: (notePath, mtimeMs) => {
+      void handleUpsert(notePath, mtimeMs)
+    },
+    remove: handleRemove,
+  })
+}
+
+/**
+ * Ask the window to write out anything it is still holding, and wait.
+ *
+ * Editing is debounced, so quitting a moment after a keystroke would otherwise
+ * drop it. The timeout is there because a window that has stopped answering
+ * must not be able to prevent the app closing.
+ */
+async function askWindowToFlush(): Promise<void> {
+  const window = mainWindow
+  if (window === null || window.isDestroyed()) return
+
+  await new Promise<void>((resolve) => {
+    const finish = (): void => {
+      clearTimeout(timer)
+      ipcMain.removeListener('notes:flushed', finish)
+      resolve()
+    }
+    const timer = setTimeout(finish, FLUSH_TIMEOUT_MS)
+    ipcMain.once('notes:flushed', finish)
+    window.webContents.send('notes:flush')
+  })
+}
+
 /** The folder offered on first run. A suggestion, never an empty picker. */
 function suggestedVaultPath(): string {
   return join(app.getPath('documents'), 'Bureau')
@@ -178,6 +241,7 @@ async function setVaultPath(vaultPath: string): Promise<AppConfig> {
   currentConfig = { ...(currentConfig ?? DEFAULT_CONFIG), vaultPath }
   await saveConfig(settingsFile, currentConfig)
   noteIndex = await buildIndex(vaultPath)
+  await startWatching(vaultPath)
   return currentConfig
 }
 
@@ -259,6 +323,7 @@ async function start(): Promise<void> {
 
   if (currentConfig.vaultPath !== null) {
     noteIndex = await buildIndex(currentConfig.vaultPath)
+    await startWatching(currentConfig.vaultPath)
   }
 
   await createWindow(currentConfig)
@@ -279,9 +344,12 @@ app.on('before-quit', (event) => {
   if (quitting) return
   quitting = true
   event.preventDefault()
-  void flushConfigSave().finally(() => {
+  void (async (): Promise<void> => {
+    await askWindowToFlush()
+    await flushConfigSave()
+    await watcher?.close()
     app.quit()
-  })
+  })()
 })
 
 void app.whenReady().then(start)
