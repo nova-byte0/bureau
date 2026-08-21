@@ -8,6 +8,7 @@ import { Editor } from './editor/Editor'
 import type { FormatAction } from './editor/format'
 import { applyFormat } from './editor/format'
 import type { WikiLinkContext } from './editor/wikilink'
+import { Backlinks } from './panels/Backlinks'
 import { Overlay } from './overlays/Overlay'
 import type { OverlayItem } from './overlays/Overlay'
 
@@ -158,6 +159,7 @@ export function App(): ReactElement {
   const [renaming, setRenaming] = useState(false)
   const [draftName, setDraftName] = useState('')
   const [renameFailed, setRenameFailed] = useState(false)
+  const [backlinks, setBacklinks] = useState<readonly VaultNote[]>([])
 
   // What has been typed but not yet written, and the timer that will write it.
   const pending = useRef<{ path: string; text: string } | null>(null)
@@ -272,6 +274,13 @@ export function App(): ReactElement {
     [linkTargets, followWikiLink, notes],
   )
 
+  const toggleBacklinks = useCallback((): void => {
+    if (config === null) return
+    const next = !config.backlinksVisible
+    setConfig({ ...config, backlinksVisible: next })
+    void window.bureau.setBacklinksVisible(next)
+  }, [config])
+
   const toggleSidebar = useCallback((): void => {
     if (config === null) return
     const next = !config.sidebarVisible
@@ -314,6 +323,12 @@ export function App(): ReactElement {
         },
       },
       {
+        id: 'backlinks.toggle',
+        label: 'Toggle backlinks panel',
+        hotkey: { key: 'b', ctrl: true, shift: true },
+        run: toggleBacklinks,
+      },
+      {
         id: 'sidebar.toggle',
         label: 'Toggle notes sidebar',
         hotkey: { key: 'b', ctrl: true },
@@ -327,7 +342,7 @@ export function App(): ReactElement {
         },
       },
     ],
-    [newNote, toggleSidebar],
+    [newNote, toggleSidebar, toggleBacklinks],
   )
 
   useEffect(() => {
@@ -405,6 +420,21 @@ export function App(): ReactElement {
       }
     })
   }, [selected])
+
+  useEffect(() => {
+    if (selected === null) return
+    let cancelled = false
+    const load = async (): Promise<void> => {
+      const found = await window.bureau.getBacklinks(selected.path)
+      if (!cancelled) setBacklinks(found)
+    }
+    void load()
+    return () => {
+      cancelled = true
+    }
+    // notes is in here because a link written in another note changes this
+    // answer without this note being touched at all.
+  }, [selected, notes])
 
   // Losing focus or the page being torn down are good moments to stop holding
   // unwritten text; quitting is handled by main asking us directly, below.
@@ -629,6 +659,10 @@ export function App(): ReactElement {
             />
           )}
         </section>
+
+        {config.backlinksVisible && selected !== null && (
+          <Backlinks notes={backlinks} onSelect={selectNote} />
+        )}
       </div>
 
       {overlay !== null && (

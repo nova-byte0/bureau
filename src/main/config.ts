@@ -8,6 +8,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   vaultPath: null,
   windowBounds: DEFAULT_BOUNDS,
   sidebarVisible: true,
+  backlinksVisible: true,
 }
 
 /** Where the config lives, given Electron's userData directory. */
@@ -48,11 +49,14 @@ export function parseConfig(value: unknown): AppConfig {
   if (!isRecord(value)) return DEFAULT_CONFIG
   const vaultPath = value['vaultPath']
   const sidebarVisible = value['sidebarVisible']
+  const backlinksVisible = value['backlinksVisible']
   return {
     vaultPath: typeof vaultPath === 'string' && vaultPath.length > 0 ? vaultPath : null,
     windowBounds: parseBounds(value['windowBounds']),
     sidebarVisible:
       typeof sidebarVisible === 'boolean' ? sidebarVisible : DEFAULT_CONFIG.sidebarVisible,
+    backlinksVisible:
+      typeof backlinksVisible === 'boolean' ? backlinksVisible : DEFAULT_CONFIG.backlinksVisible,
   }
 }
 

@@ -24,6 +24,7 @@ export interface AppConfig {
   readonly vaultPath: string | null
   readonly windowBounds: WindowBounds
   readonly sidebarVisible: boolean
+  readonly backlinksVisible: boolean
 }
 
 /**
@@ -128,6 +129,9 @@ export interface BureauApi {
   readonly chooseVault: () => Promise<AppConfig>
   readonly getVault: () => Promise<VaultSnapshot>
   readonly setSidebarVisible: (visible: boolean) => Promise<void>
+  readonly setBacklinksVisible: (visible: boolean) => Promise<void>
+  /** The notes whose links resolve to this one. Computed, never stored. */
+  readonly getBacklinks: (path: string) => Promise<readonly VaultNote[]>
   /** Null when the note cannot be read, or is not inside the vault. */
   readonly readNote: (path: string) => Promise<string | null>
   /** False when the write was refused or failed. Never throws at the window. */

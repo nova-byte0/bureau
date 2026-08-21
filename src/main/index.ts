@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { FSWatcher } from 'chokidar'
 import type { AppConfig, VaultChange, VaultNote, VaultSnapshot } from '../shared/types'
-import { buildLinkTargets } from './links'
+import { backlinksTo, buildLinkTargets } from './links'
 import { DEFAULT_CONFIG, configFile, loadConfig, saveConfig } from './config'
 import type { IndexedNote } from './vault'
 import {
@@ -373,6 +373,22 @@ function registerHandlers(): void {
   ipcMain.on('link:open', (_event, url: unknown) => {
     if (typeof url !== 'string') return
     void openExternally(url)
+  })
+
+  ipcMain.handle('note:backlinks', (_event, notePath: unknown): readonly VaultNote[] => {
+    if (typeof notePath !== 'string') return []
+    const targets = buildLinkTargets(noteIndex)
+    return backlinksTo(noteIndex, targets, notePath).flatMap((path) => {
+      const note = noteIndex.get(path)
+      if (note === undefined) return []
+      return [{ path: note.path, relativePath: note.relativePath, title: note.parsed.title }]
+    })
+  })
+
+  ipcMain.handle('config:set-backlinks', (_event, visible: unknown): void => {
+    if (typeof visible !== 'boolean') return
+    currentConfig = { ...(currentConfig ?? DEFAULT_CONFIG), backlinksVisible: visible }
+    scheduleConfigSave()
   })
 
   // The window is our own code, but it is still the untrusted side of the

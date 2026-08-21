@@ -521,3 +521,43 @@ body {
   text-overflow: ellipsis;
   direction: rtl;
 }
+
+/* ---- side panels -------------------------------------------------------- */
+
+.panel {
+  width: 220px;
+  flex: none;
+  border-left: 1px solid var(--rule);
+  padding: 0.75rem 0.5rem;
+  overflow-y: auto;
+}
+
+.panel__heading {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0 0 0.5rem 0.5rem;
+  font-family: ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-quiet);
+}
+
+.panel__count {
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.panel__empty {
+  margin: 0 0.5rem;
+  color: var(--ink-quiet);
+  font-size: 0.8rem;
+}
+
+.panel__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}

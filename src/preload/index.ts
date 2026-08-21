@@ -26,6 +26,12 @@ const bureau: BureauApi = {
   setSidebarVisible: (visible: boolean): Promise<void> =>
     ipcRenderer.invoke('config:set-sidebar', visible) as Promise<void>,
 
+  setBacklinksVisible: (visible: boolean): Promise<void> =>
+    ipcRenderer.invoke('config:set-backlinks', visible) as Promise<void>,
+
+  getBacklinks: (path: string): Promise<readonly VaultNote[]> =>
+    ipcRenderer.invoke('note:backlinks', path) as Promise<readonly VaultNote[]>,
+
   readNote: (path: string): Promise<string | null> =>
     ipcRenderer.invoke('note:read', path) as Promise<string | null>,
 

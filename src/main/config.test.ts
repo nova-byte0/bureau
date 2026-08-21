@@ -52,6 +52,21 @@ describe('parseConfig', () => {
     expect(parseConfig({ sidebarVisible: 'no' }).sidebarVisible).toBe(true)
   })
 
+  it('remembers the backlinks panel being hidden', () => {
+    expect(parseConfig({ backlinksVisible: false }).backlinksVisible).toBe(false)
+  })
+
+  it('shows the backlinks panel when the setting is missing or nonsense', () => {
+    expect(parseConfig({}).backlinksVisible).toBe(true)
+    expect(parseConfig({ backlinksVisible: 'yes' }).backlinksVisible).toBe(true)
+  })
+
+  it('reads the two panel settings independently', () => {
+    const config = parseConfig({ sidebarVisible: false, backlinksVisible: true })
+    expect(config.sidebarVisible).toBe(false)
+    expect(config.backlinksVisible).toBe(true)
+  })
+
   it('refuses a window with no area', () => {
     const config = parseConfig({ windowBounds: { width: 0, height: -20 } })
     expect(config.windowBounds.width).toBe(DEFAULT_CONFIG.windowBounds.width)
@@ -86,6 +101,7 @@ describe('loadConfig and saveConfig', () => {
       vaultPath: join(directory, 'Bureau'),
       windowBounds: { width: 1280, height: 800, x: 100, y: 50 },
       sidebarVisible: false,
+      backlinksVisible: false,
     }
     await saveConfig(file, config)
     await expect(loadConfig(file)).resolves.toEqual(config)
