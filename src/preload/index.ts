@@ -1,6 +1,13 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { IpcRendererEvent } from 'electron'
-import type { AppConfig, BureauApi, VaultChange, VaultNote, VaultSnapshot } from '../shared/types'
+import type {
+  AppConfig,
+  BureauApi,
+  SearchResult,
+  VaultChange,
+  VaultNote,
+  VaultSnapshot,
+} from '../shared/types'
 
 /**
  * The bridge. Deliberately boring, and the only way the window can ask the
@@ -31,6 +38,9 @@ const bureau: BureauApi = {
 
   getBacklinks: (path: string): Promise<readonly VaultNote[]> =>
     ipcRenderer.invoke('note:backlinks', path) as Promise<readonly VaultNote[]>,
+
+  search: (query: string): Promise<readonly SearchResult[]> =>
+    ipcRenderer.invoke('vault:search', query) as Promise<readonly SearchResult[]>,
 
   readNote: (path: string): Promise<string | null> =>
     ipcRenderer.invoke('note:read', path) as Promise<string | null>,

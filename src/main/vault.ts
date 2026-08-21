@@ -121,6 +121,14 @@ export interface IndexedNote {
   readonly path: string
   readonly relativePath: string
   readonly parsed: ParsedNote
+  /**
+   * The note as written.
+   *
+   * Kept so search does not re-read the whole vault on every keystroke. A few
+   * thousand notes is a few megabytes, and the index is derived and
+   * rebuildable, so this costs memory and nothing else.
+   */
+  readonly text: string
 }
 
 /** The filename without its extension, used when the note names itself nothing. */
@@ -137,6 +145,7 @@ export async function indexNote(vaultPath: string, notePath: string): Promise<In
     path: notePath,
     relativePath: relative(vaultPath, notePath).split(sep).join('/'),
     parsed: parseNote(text, fallbackTitle(notePath)),
+    text,
   }
 }
 

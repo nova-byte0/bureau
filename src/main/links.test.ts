@@ -12,6 +12,7 @@ function note(relativePath: string, facts: Partial<ParsedNote> = {}): [string, I
   const indexed: IndexedNote = {
     path,
     relativePath,
+    text: '',
     parsed: {
       title: relativePath,
       frontmatter: null,

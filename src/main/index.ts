@@ -2,8 +2,15 @@ import { BrowserWindow, app, dialog, ipcMain, session, shell } from 'electron'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { FSWatcher } from 'chokidar'
-import type { AppConfig, VaultChange, VaultNote, VaultSnapshot } from '../shared/types'
+import type {
+  AppConfig,
+  SearchResult,
+  VaultChange,
+  VaultNote,
+  VaultSnapshot,
+} from '../shared/types'
 import { backlinksTo, buildLinkTargets } from './links'
+import { search } from './search'
 import { DEFAULT_CONFIG, configFile, loadConfig, saveConfig } from './config'
 import type { IndexedNote } from './vault'
 import {
@@ -401,6 +408,11 @@ function registerHandlers(): void {
 
     notifyVaultChanged([], [])
     return daily
+  })
+
+  ipcMain.handle('vault:search', (_event, query: unknown): readonly SearchResult[] => {
+    if (typeof query !== 'string') return []
+    return search(noteIndex, query)
   })
 
   ipcMain.handle('note:backlinks', (_event, notePath: unknown): readonly VaultNote[] => {

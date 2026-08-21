@@ -92,6 +92,24 @@ export interface ParsedNote {
   readonly tags: readonly string[]
 }
 
+/** One line a search matched, with enough either side to recognise it. */
+export interface SearchHit {
+  /** 1-based, so it matches the line number an editor would show. */
+  readonly line: number
+  /** A window of the line around the match, with an ellipsis where it was cut. */
+  readonly text: string
+  /** Where the match sits inside that window, for highlighting. */
+  readonly from: number
+  readonly to: number
+}
+
+export interface SearchResult {
+  readonly path: string
+  readonly relativePath: string
+  readonly title: string
+  readonly hits: readonly SearchHit[]
+}
+
 /** Everything the window needs to draw the vault. */
 export interface VaultSnapshot {
   /** The whole list, already sorted. Simpler than patching it in the window. */
@@ -132,6 +150,8 @@ export interface BureauApi {
   readonly setBacklinksVisible: (visible: boolean) => Promise<void>
   /** The notes whose links resolve to this one. Computed, never stored. */
   readonly getBacklinks: (path: string) => Promise<readonly VaultNote[]>
+  /** Find notes by what they say. Empty query means no results, not all. */
+  readonly search: (query: string) => Promise<readonly SearchResult[]>
   /** Null when the note cannot be read, or is not inside the vault. */
   readonly readNote: (path: string) => Promise<string | null>
   /** False when the write was refused or failed. Never throws at the window. */
