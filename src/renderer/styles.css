@@ -1,9 +1,32 @@
+/*
+ * Warm Bureau: an architectural reading room, archival paper, and the
+ * right angles of a bookshelf.
+ *
+ * The five palette colours are named first and never used directly by a
+ * component. Everything else in this file reaches for a role — ground, ink,
+ * rule, accent — so a change of palette is a change to this block and nothing
+ * else, and so the same component reads correctly in both themes.
+ */
 :root {
-  --ground: #14120f;
-  --ink: #ece4d7;
-  --ink-quiet: #9a8f7e;
-  --rule: #2e2921;
-  --accent: #c9a227;
+  --charcoal: #2b2621;
+  --linen: #f6f3ee;
+  --terracotta: #9e3623;
+  --ochre: #d97724;
+  --kraft: #e5ddcf;
+
+  --ground: var(--charcoal);
+  /* A shade off the ground, for the surfaces that sit on top of it. */
+  --card: #332d27;
+  --ink: var(--linen);
+  --ink-quiet: #a2988a;
+  --rule: #453d35;
+  /* Ochre on charcoal. Terracotta is the light-theme accent: it is a red for
+     paper, and against a dark ground it goes muddy. */
+  --accent: var(--ochre);
+  --alarm: #c9553c;
+  /* Micro-shadows: enough to lift a surface, never enough to notice. */
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-lifted: 0 6px 18px rgba(0, 0, 0, 0.45);
 
   color-scheme: dark light;
   font-family: ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
@@ -13,11 +36,15 @@
 
 @media (prefers-color-scheme: light) {
   :root {
-    --ground: #f7f3ec;
-    --ink: #241f18;
-    --ink-quiet: #6f6555;
-    --rule: #ded5c4;
-    --accent: #8a6d14;
+    --ground: var(--linen);
+    --card: #fffdf9;
+    --ink: var(--charcoal);
+    --ink-quiet: #6e6357;
+    --rule: var(--kraft);
+    --accent: var(--terracotta);
+    --alarm: var(--terracotta);
+    --shadow: 0 1px 2px rgba(43, 38, 33, 0.1);
+    --shadow-lifted: 0 8px 24px rgba(43, 38, 33, 0.14);
   }
 }
 
@@ -31,6 +58,14 @@ body {
   background: var(--ground);
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
+}
+
+.mark {
+  width: 92px;
+  height: 92px;
+  margin-bottom: 0.75rem;
+  /* The icon carries its own shadow; this one seats it on the page. */
+  filter: drop-shadow(var(--shadow));
 }
 
 .shell {
@@ -114,7 +149,7 @@ body {
   font-size: 0.85rem;
   padding: 0.4rem 0.9rem;
   border: 1px solid var(--rule);
-  border-radius: 5px;
+  border-radius: 0;
   background: transparent;
   color: var(--ink);
   cursor: pointer;
@@ -153,7 +188,7 @@ body {
   height: 28px;
   padding: 0;
   border: none;
-  border-radius: 5px;
+  border-radius: 0;
   background: transparent;
   color: var(--ink-quiet);
   cursor: pointer;
@@ -192,7 +227,7 @@ body {
   font-size: 0.95rem;
   padding: 0.15rem 0.4rem;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: 0;
   background: transparent;
   color: var(--ink);
   cursor: default;
@@ -213,7 +248,7 @@ body {
   padding: 0.15rem 0.4rem;
   width: min(24rem, 40vw);
   border: 1px solid var(--accent);
-  border-radius: 4px;
+  border-radius: 0;
   background: transparent;
   color: var(--ink);
 }
@@ -223,7 +258,7 @@ body {
 }
 
 .bar__rename--failed {
-  border-color: #d2603f;
+  border-color: var(--alarm);
 }
 
 .bar__tools {
@@ -245,7 +280,7 @@ body {
   font: inherit;
   font-size: 0.78rem;
   border: none;
-  border-radius: 4px;
+  border-radius: 0;
   background: transparent;
   color: var(--ink-quiet);
   cursor: pointer;
@@ -269,7 +304,7 @@ body {
 }
 
 .bar__save--failed {
-  color: #d2603f;
+  color: var(--alarm);
 }
 
 .body {
@@ -301,7 +336,7 @@ body {
   padding: 0.4rem 0.5rem;
   margin-bottom: 0.35rem;
   border: 1px dashed var(--rule);
-  border-radius: 5px;
+  border-radius: 0;
   background: transparent;
   color: var(--ink-quiet);
   cursor: pointer;
@@ -380,7 +415,7 @@ body {
   font-size: 0.85rem;
   padding: 0.3rem 0.5rem;
   border: none;
-  border-radius: 5px;
+  border-radius: 0;
   background: transparent;
   color: var(--ink);
   cursor: pointer;
@@ -462,10 +497,10 @@ body {
   max-height: 60vh;
   display: flex;
   flex-direction: column;
-  background: var(--ground);
+  background: var(--card);
   border: 1px solid var(--rule);
-  border-radius: 8px;
-  box-shadow: 0 16px 48px rgb(0 0 0 / 35%);
+  border-radius: 0;
+  box-shadow: var(--shadow-lifted);
   overflow: hidden;
 }
 
@@ -511,7 +546,7 @@ body {
   text-align: left;
   padding: 0.45rem 0.65rem;
   border: none;
-  border-radius: 5px;
+  border-radius: 0;
   background: transparent;
   color: var(--ink);
   cursor: pointer;
@@ -624,7 +659,7 @@ body {
   padding: 0.35rem 0.5rem;
   margin-bottom: 0.4rem;
   border: 1px solid var(--rule);
-  border-radius: 5px;
+  border-radius: 0;
   background: transparent;
   color: var(--ink);
 }
@@ -652,7 +687,7 @@ body {
   text-align: left;
   padding: 0.2rem 0.5rem;
   border: none;
-  border-radius: 5px;
+  border-radius: 0;
   background: transparent;
   color: var(--ink);
   cursor: pointer;
@@ -674,7 +709,7 @@ body {
   text-align: left;
   padding: 0.15rem 0.5rem;
   border: none;
-  border-radius: 5px;
+  border-radius: 0;
   background: transparent;
   color: var(--ink-quiet);
   cursor: pointer;
@@ -726,7 +761,7 @@ body {
   text-align: left;
   padding: 0.25rem 0.5rem;
   border: none;
-  border-radius: 5px;
+  border-radius: 0;
   background: transparent;
   color: var(--ink);
   cursor: pointer;
@@ -859,7 +894,7 @@ body {
 }
 
 .today__note--failed {
-  color: #d2603f;
+  color: var(--alarm);
 }
 
 .today__inline {
@@ -880,8 +915,12 @@ body {
   display: flex;
   align-items: baseline;
   gap: 1rem;
-  padding: 0.6rem 0.5rem;
-  border-bottom: 1px solid var(--rule);
+  padding: 0.7rem 0.75rem;
+  margin-bottom: 0.35rem;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  box-shadow: var(--shadow);
 }
 
 .today__time {
@@ -916,8 +955,8 @@ body {
 }
 
 .today__event--now {
-  border-left: 2px solid var(--accent);
-  padding-left: 0.35rem;
+  border-left: 3px solid var(--accent);
+  padding-left: 0.55rem;
 }
 
 .today__event--now .today__time {
@@ -930,7 +969,7 @@ body {
   font-size: 0.8rem;
   padding: 0.1rem 0.35rem;
   border: none;
-  border-radius: 4px;
+  border-radius: 0;
   background: transparent;
   color: var(--ink-quiet);
   cursor: pointer;
@@ -965,7 +1004,10 @@ body {
 }
 
 .today__task {
-  border-bottom: 1px solid var(--rule);
+  margin-bottom: 0.35rem;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  box-shadow: var(--shadow);
 }
 
 .today__task-open {
@@ -1014,7 +1056,7 @@ body {
   font-size: 0.75rem;
   padding: 0.15rem 0.5rem;
   border: 1px dashed var(--rule);
-  border-radius: 4px;
+  border-radius: 0;
   background: transparent;
   color: var(--ink-quiet);
   cursor: pointer;

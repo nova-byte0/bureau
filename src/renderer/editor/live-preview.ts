@@ -393,7 +393,7 @@ const livePreviewTheme = EditorView.theme({
   },
   '.cm-md-inline-code': {
     backgroundColor: 'var(--rule)',
-    borderRadius: '3px',
+    borderRadius: '0',
     padding: '0.1em 0.3em',
   },
   '.cm-md-task': {
@@ -403,7 +403,7 @@ const livePreviewTheme = EditorView.theme({
     height: '1em',
     marginRight: '0.4em',
     border: '1px solid var(--ink-quiet)',
-    borderRadius: '3px',
+    borderRadius: '0',
     fontSize: '0.85em',
     lineHeight: '1em',
     textAlign: 'center',

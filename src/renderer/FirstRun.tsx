@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import icon from '../../resources/bureau-icon.svg'
 
 /**
  * First run. A suggestion with one button, not an empty picker — capture
@@ -15,6 +16,7 @@ export function FirstRun({
 }): ReactElement {
   return (
     <main className="shell">
+      <img className="mark" src={icon} alt="" />
       <h1 className="wordmark">Bureau</h1>
       <p className="tagline">You dump; it organises.</p>
       <div className="first-run">
