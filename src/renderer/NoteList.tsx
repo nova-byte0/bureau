@@ -12,11 +12,14 @@ export function NoteList({
   notes,
   selected,
   onSelect,
+  onDelete,
   emptyMessage = 'No notes yet',
 }: {
   readonly notes: readonly VaultNote[]
   readonly selected: VaultNote | null
   readonly onSelect: (note: VaultNote) => void
+  /** Absent where deleting makes no sense. Present, it appears on hover. */
+  readonly onDelete?: (note: VaultNote) => void
   readonly emptyMessage?: string
 }): ReactElement {
   if (notes.length === 0) return <p className="sidebar__empty">{emptyMessage}</p>
@@ -26,7 +29,7 @@ export function NoteList({
       {notes.map((note) => {
         const slash = note.relativePath.lastIndexOf('/')
         return (
-          <li key={note.path}>
+          <li key={note.path} className="note-row">
             <button
               type="button"
               className={note.path === selected?.path ? 'note note--selected' : 'note'}
@@ -40,6 +43,19 @@ export function NoteList({
                 <span className="note__folder">{note.relativePath.slice(0, slash)}</span>
               )}
             </button>
+            {onDelete !== undefined && (
+              <button
+                type="button"
+                className="note__delete"
+                aria-label={`Delete ${note.title}`}
+                title="Delete note"
+                onClick={() => {
+                  onDelete(note)
+                }}
+              >
+                ×
+              </button>
+            )}
           </li>
         )
       })}

@@ -71,6 +71,9 @@ const bureau: BureauApi = {
   createNote: (title?: string): Promise<VaultNote | null> =>
     ipcRenderer.invoke('note:create', title) as Promise<VaultNote | null>,
 
+  deleteNote: (path: string): Promise<boolean> =>
+    ipcRenderer.invoke('note:delete', path) as Promise<boolean>,
+
   renameNote: (path: string, title: string): Promise<VaultNote | null> =>
     ipcRenderer.invoke('note:rename', path, title) as Promise<VaultNote | null>,
 

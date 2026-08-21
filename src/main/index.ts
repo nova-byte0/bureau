@@ -1,7 +1,7 @@
 import { BrowserWindow, app, dialog, ipcMain, safeStorage, session, shell } from 'electron'
 import { existsSync } from 'node:fs'
 import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { FSWatcher } from 'chokidar'
 import type {
@@ -662,6 +662,56 @@ function registerHandlers(): void {
       }
     },
   )
+
+  /**
+   * Delete a note, to the Recycle Bin.
+   *
+   * Not to a folder of our own that gets emptied when the app closes, which
+   * was the other idea: that is less recoverable, not more — close Bureau and
+   * it is gone for ever — and it is invisible, so getting a note back would
+   * need the app that lost it. The Recycle Bin is somewhere you already know,
+   * with a restore you already know, and it outlives this app entirely, which
+   * is the same reason the notes are files in the first place.
+   *
+   * Bureau keeps no copy and no record. Rule two, still holding: the vault is
+   * yours, and what is in it is exactly what you can see.
+   */
+  ipcMain.handle('note:delete', async (_event, notePath: unknown): Promise<boolean> => {
+    if (typeof notePath !== 'string') return false
+    const vaultPath = currentConfig?.vaultPath
+    if (vaultPath === undefined || vaultPath === null) return false
+    // The same two locks as writing: inside the vault, and a markdown file.
+    if (!isInsideVault(vaultPath, notePath)) return false
+    if (!notePath.toLowerCase().endsWith('.md')) return false
+    if (mainWindow === null) return false
+
+    const answer = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: 'Delete note',
+      message: `Delete ${basename(notePath)}?`,
+      // The dialog is the only place anyone will be told where it went, so it
+      // says, rather than asking "are you sure" and leaving them to wonder.
+      detail: 'It goes to the Recycle Bin and stays there until you empty it.',
+      buttons: ['Move to Recycle Bin', 'Cancel'],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    })
+    if (answer.response !== 0) return false
+
+    try {
+      await shell.trashItem(notePath)
+    } catch {
+      // A drive with no bin, or a file something else has open. Reported back
+      // rather than falling back to deleting it outright.
+      return false
+    }
+
+    // We removed it, so we tell the index. The watcher will see the same
+    // disappearance a moment later and find nothing left to do.
+    handleRemove(notePath)
+    return true
+  })
 
   ipcMain.handle('note:create', async (_event, title: unknown): Promise<VaultNote | null> => {
     const vaultPath = currentConfig?.vaultPath

@@ -434,6 +434,19 @@ export function App(): ReactElement {
       })
   }, [])
 
+  /**
+   * Delete a note. Main asks first and moves it to the Recycle Bin.
+   *
+   * Anything unwritten for that note is dropped before the file goes, or the
+   * debounce would fire afterwards and write the note back out again.
+   */
+  const deleteNote = useCallback((note: VaultNote): void => {
+    void window.bureau.deleteNote(note.path).then((gone) => {
+      if (!gone) return
+      if (pending.current?.path === note.path) pending.current = null
+    })
+  }, [])
+
   const commands = useMemo<readonly Command[]>(
     () => [
       { id: 'note.new', label: 'New note', hotkey: { key: 'n', ctrl: true }, run: newNote },
@@ -505,6 +518,17 @@ export function App(): ReactElement {
               },
             },
           ]),
+      ...(selected === null
+        ? []
+        : [
+            {
+              id: 'note.delete',
+              label: `Delete "${selected.title}"…`,
+              run: () => {
+                deleteNote(selected)
+              },
+            },
+          ]),
       {
         id: 'vault.change',
         label: 'Change vault folder…',
@@ -522,6 +546,8 @@ export function App(): ReactElement {
       toggleBacklinks,
       google,
       onGoogle,
+      selected,
+      deleteNote,
     ],
   )
 
@@ -803,6 +829,7 @@ export function App(): ReactElement {
                     notes={tagged}
                     selected={selected}
                     onSelect={selectNote}
+                    onDelete={deleteNote}
                     emptyMessage="Nothing carries this tag any more."
                   />
                 </>
@@ -813,7 +840,12 @@ export function App(): ReactElement {
             )}
 
             {sidebarMode === 'notes' && (
-              <NoteList notes={notes} selected={selected} onSelect={selectNote} />
+              <NoteList
+                notes={notes}
+                selected={selected}
+                onSelect={selectNote}
+                onDelete={deleteNote}
+              />
             )}
           </Sidebar>
         )}

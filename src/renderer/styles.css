@@ -502,6 +502,50 @@ body {
   text-align: left;
 }
 
+/*
+ * A card and the one thing you can do to it without opening it.
+ *
+ * The × stays out of sight until you are on the row, because a delete button
+ * sitting permanently beside forty notes is forty chances to hit it. It is
+ * still reachable by keyboard, which is what focus-within is for.
+ */
+.note-row {
+  position: relative;
+}
+
+.note__delete {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0.25rem;
+  width: 1.9rem;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  border: none;
+  background: transparent;
+  color: var(--ink-quiet);
+  cursor: pointer;
+}
+
+.note-row:hover .note__delete,
+.note-row:focus-within .note__delete {
+  display: flex;
+}
+
+.note__delete:hover {
+  color: var(--alarm);
+}
+
+/* Leave the × somewhere to sit that is not on top of a long title. */
+.note-row:hover .note__title,
+.note-row:focus-within .note__title {
+  padding-right: 1.6rem;
+}
+
 .note-list {
   list-style: none;
   margin: 0;

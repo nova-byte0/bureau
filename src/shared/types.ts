@@ -277,6 +277,11 @@ export interface BureauApi {
   /** Optionally named, for a `[[link]]` to a note that does not exist yet. */
   readonly createNote: (title?: string) => Promise<VaultNote | null>
   /**
+   * Send a note to the Recycle Bin, after asking. False when it was refused,
+   * cancelled, or could not be moved — the window never assumes it worked.
+   */
+  readonly deleteNote: (path: string) => Promise<boolean>
+  /**
    * Rename a note's file. Main turns the title into a safe filename, so the
    * window names a note, never a path. Null when refused.
    */
