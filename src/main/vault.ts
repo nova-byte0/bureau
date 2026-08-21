@@ -1,6 +1,7 @@
 import { mkdir, open, readFile, readdir, rename } from 'node:fs/promises'
-import { isAbsolute, join, relative, sep } from 'node:path'
-import type { VaultNote } from '../shared/types'
+import { basename, isAbsolute, join, relative, sep } from 'node:path'
+import type { ParsedNote, VaultNote } from '../shared/types'
+import { parseNote } from './parse'
 
 const MARKDOWN = '.md'
 
@@ -41,13 +42,14 @@ async function collect(directory: string, vaultPath: string, found: VaultNote[])
 
 /**
  * Every `.md` file under the vault, sorted by relative path so the order is the
- * same on every run and on every platform.
+ * same on every run and on every platform. Filenames only: titles that come
+ * from inside the file are the index's business, not the scan's.
  *
  * A vault that does not exist yields no notes rather than an error, because the
  * folder can be deleted or a drive unplugged while the app is open, and neither
  * is a crash.
  */
-export async function listNotes(vaultPath: string): Promise<VaultNote[]> {
+export async function scanNotes(vaultPath: string): Promise<VaultNote[]> {
   const found: VaultNote[] = []
   await collect(vaultPath, vaultPath, found)
   found.sort((a, b) => a.relativePath.localeCompare(b.relativePath))
@@ -102,4 +104,62 @@ export async function writeNote(notePath: string, text: string): Promise<void> {
     await handle.close()
   }
   await rename(temporary, notePath)
+}
+
+/** A note plus everything one pass over its text produced. */
+export interface IndexedNote {
+  readonly path: string
+  readonly relativePath: string
+  readonly parsed: ParsedNote
+}
+
+/** The filename without its extension, used when the note names itself nothing. */
+export function fallbackTitle(notePath: string): string {
+  const name = basename(notePath)
+  return name.toLowerCase().endsWith(MARKDOWN) ? name.slice(0, -MARKDOWN.length) : name
+}
+
+/** Read and parse one note. Null if it has gone away since it was scanned. */
+export async function indexNote(vaultPath: string, notePath: string): Promise<IndexedNote | null> {
+  const text = await readNote(notePath)
+  if (text === null) return null
+  return {
+    path: notePath,
+    relativePath: relative(vaultPath, notePath).split(sep).join('/'),
+    parsed: parseNote(text, fallbackTitle(notePath)),
+  }
+}
+
+/**
+ * One pass over the vault, all in memory.
+ *
+ * Read in batches rather than all at once: a vault of a few thousand notes
+ * would otherwise open a few thousand file handles simultaneously, and the
+ * disk is the bottleneck either way.
+ */
+export async function buildIndex(vaultPath: string): Promise<Map<string, IndexedNote>> {
+  const paths = (await scanNotes(vaultPath)).map((note) => note.path)
+  const index = new Map<string, IndexedNote>()
+
+  const BATCH = 32
+  for (let i = 0; i < paths.length; i += BATCH) {
+    const batch = paths.slice(i, i + BATCH)
+    const indexed = await Promise.all(batch.map((path) => indexNote(vaultPath, path)))
+    for (const note of indexed) {
+      if (note !== null) index.set(note.path, note)
+    }
+  }
+
+  return index
+}
+
+/** What the window needs: a title it can show, sorted the way the scan sorted. */
+export function indexToVaultNotes(index: ReadonlyMap<string, IndexedNote>): VaultNote[] {
+  return [...index.values()]
+    .map((note) => ({
+      path: note.path,
+      relativePath: note.relativePath,
+      title: note.parsed.title,
+    }))
+    .sort((a, b) => a.relativePath.localeCompare(b.relativePath))
 }

@@ -3,7 +3,16 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { AppConfig, VaultNote } from '../shared/types'
 import { DEFAULT_CONFIG, configFile, loadConfig, saveConfig } from './config'
-import { ensureVault, isInsideVault, listNotes, readNote, writeNote } from './vault'
+import type { IndexedNote } from './vault'
+import {
+  buildIndex,
+  ensureVault,
+  indexNote,
+  indexToVaultNotes,
+  isInsideVault,
+  readNote,
+  writeNote,
+} from './vault'
 
 /** Set by electron-vite in development, absent in a built app. */
 const devRendererUrl = process.env['ELECTRON_RENDERER_URL']
@@ -28,6 +37,11 @@ const contentSecurityPolicy = [
 
 let mainWindow: BrowserWindow | null = null
 let currentConfig: AppConfig | null = null
+/**
+ * The index. Derived from files that are already on disk, so it is never
+ * written down: delete it and you lose the seconds it takes to rebuild.
+ */
+let noteIndex = new Map<string, IndexedNote>()
 let settingsFile = ''
 let pendingSave: NodeJS.Timeout | null = null
 
@@ -163,6 +177,7 @@ async function setVaultPath(vaultPath: string): Promise<AppConfig> {
   await ensureVault(vaultPath)
   currentConfig = { ...(currentConfig ?? DEFAULT_CONFIG), vaultPath }
   await saveConfig(settingsFile, currentConfig)
+  noteIndex = await buildIndex(vaultPath)
   return currentConfig
 }
 
@@ -191,11 +206,7 @@ function registerHandlers(): void {
     return setVaultPath(chosen)
   })
 
-  ipcMain.handle('vault:list', async (): Promise<readonly VaultNote[]> => {
-    const vaultPath = currentConfig?.vaultPath
-    if (vaultPath === undefined || vaultPath === null) return []
-    return listNotes(vaultPath)
-  })
+  ipcMain.handle('vault:list', (): readonly VaultNote[] => indexToVaultNotes(noteIndex))
 
   ipcMain.handle('note:read', async (_event, notePath: unknown): Promise<string | null> => {
     if (typeof notePath !== 'string') return null
@@ -216,6 +227,10 @@ function registerHandlers(): void {
       if (!notePath.toLowerCase().endsWith('.md')) return false
       try {
         await writeNote(notePath, text)
+        // Re-read what was just written rather than parsing the text we sent:
+        // the file on disk is the truth, even one second after we wrote it.
+        const updated = await indexNote(vaultPath, notePath)
+        if (updated !== null) noteIndex.set(notePath, updated)
         return true
       } catch {
         // A disk that is full or a file that has gone read-only is reported
@@ -241,6 +256,10 @@ async function start(): Promise<void> {
   currentConfig = await loadConfig(settingsFile)
 
   registerHandlers()
+
+  if (currentConfig.vaultPath !== null) {
+    noteIndex = await buildIndex(currentConfig.vaultPath)
+  }
 
   await createWindow(currentConfig)
 }

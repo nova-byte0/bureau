@@ -2,9 +2,18 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ensureVault, isInsideVault, listNotes, readNote, writeNote } from './vault'
+import {
+  buildIndex,
+  ensureVault,
+  fallbackTitle,
+  indexToVaultNotes,
+  isInsideVault,
+  readNote,
+  scanNotes,
+  writeNote,
+} from './vault'
 
-describe('listNotes', () => {
+describe('scanNotes', () => {
   let vault: string
 
   beforeEach(async () => {
@@ -23,14 +32,14 @@ describe('listNotes', () => {
 
   it('finds notes at the top level', async () => {
     await write('Reading list.md')
-    const notes = await listNotes(vault)
+    const notes = await scanNotes(vault)
     expect(notes.map((note) => note.title)).toEqual(['Reading list'])
   })
 
   it('recurses into subdirectories', async () => {
     await write('daily/2026-08-20.md')
     await write('projects/deep/nested/Kickoff.md')
-    const notes = await listNotes(vault)
+    const notes = await scanNotes(vault)
     expect(notes.map((note) => note.relativePath)).toEqual([
       'daily/2026-08-20.md',
       'projects/deep/nested/Kickoff.md',
@@ -39,14 +48,14 @@ describe('listNotes', () => {
 
   it('reports relative paths with forward slashes on every platform', async () => {
     await write('projects/Kickoff.md')
-    const notes = await listNotes(vault)
+    const notes = await scanNotes(vault)
     expect(notes[0]?.relativePath).toBe('projects/Kickoff.md')
     expect(notes[0]?.relativePath).not.toContain('\\')
   })
 
   it('gives an absolute path for opening the file', async () => {
     await write('Note.md')
-    const notes = await listNotes(vault)
+    const notes = await scanNotes(vault)
     expect(notes[0]?.path).toBe(join(vault, 'Note.md'))
   })
 
@@ -54,14 +63,14 @@ describe('listNotes', () => {
     await write('.obsidian/config.md')
     await write('.git/COMMIT_EDITMSG.md')
     await write('Kept.md')
-    const notes = await listNotes(vault)
+    const notes = await scanNotes(vault)
     expect(notes.map((note) => note.title)).toEqual(['Kept'])
   })
 
   it('skips dot-files', async () => {
     await write('.hidden.md')
     await write('Kept.md')
-    const notes = await listNotes(vault)
+    const notes = await scanNotes(vault)
     expect(notes.map((note) => note.title)).toEqual(['Kept'])
   })
 
@@ -69,13 +78,13 @@ describe('listNotes', () => {
     await write('notes.txt')
     await write('image.png')
     await write('README.md')
-    const notes = await listNotes(vault)
+    const notes = await scanNotes(vault)
     expect(notes.map((note) => note.title)).toEqual(['README'])
   })
 
   it('accepts an uppercase extension', async () => {
     await write('SHOUTING.MD')
-    const notes = await listNotes(vault)
+    const notes = await scanNotes(vault)
     expect(notes.map((note) => note.title)).toEqual(['SHOUTING'])
   })
 
@@ -83,16 +92,16 @@ describe('listNotes', () => {
     await write('b.md')
     await write('a.md')
     await write('daily/c.md')
-    const notes = await listNotes(vault)
+    const notes = await scanNotes(vault)
     expect(notes.map((note) => note.relativePath)).toEqual(['a.md', 'b.md', 'daily/c.md'])
   })
 
   it('returns nothing for a vault that does not exist, rather than throwing', async () => {
-    await expect(listNotes(join(vault, 'gone'))).resolves.toEqual([])
+    await expect(scanNotes(join(vault, 'gone'))).resolves.toEqual([])
   })
 
   it('returns nothing for an empty vault', async () => {
-    await expect(listNotes(vault)).resolves.toEqual([])
+    await expect(scanNotes(vault)).resolves.toEqual([])
   })
 })
 
@@ -110,7 +119,7 @@ describe('ensureVault', () => {
   it('creates the folder, including missing parents', async () => {
     const vault = join(parent, 'Documents', 'Bureau')
     await ensureVault(vault)
-    await expect(listNotes(vault)).resolves.toEqual([])
+    await expect(scanNotes(vault)).resolves.toEqual([])
   })
 
   it('leaves an existing folder and its notes alone', async () => {
@@ -118,7 +127,7 @@ describe('ensureVault', () => {
     await mkdir(vault, { recursive: true })
     await writeFile(join(vault, 'Existing.md'), '# Existing', 'utf8')
     await ensureVault(vault)
-    const notes = await listNotes(vault)
+    const notes = await scanNotes(vault)
     expect(notes.map((note) => note.title)).toEqual(['Existing'])
   })
 })
@@ -192,7 +201,7 @@ describe('readNote and writeNote', () => {
   it('a stray temporary file is not mistaken for a note', async () => {
     await writeFile(join(vault, 'Note.md.tmp'), 'half a note', 'utf8')
     await writeNote(join(vault, 'Note.md'), 'whole')
-    const notes = await listNotes(vault)
+    const notes = await scanNotes(vault)
     expect(notes.map((note) => note.title)).toEqual(['Note'])
   })
 
@@ -210,5 +219,86 @@ describe('readNote and writeNote', () => {
   it('returns null rather than throwing when asked to read a directory', async () => {
     await mkdir(join(vault, 'folder'), { recursive: true })
     await expect(readNote(join(vault, 'folder'))).resolves.toBeNull()
+  })
+})
+
+describe('buildIndex', () => {
+  let vault: string
+
+  beforeEach(async () => {
+    vault = await mkdtemp(join(tmpdir(), 'bureau-index-'))
+  })
+
+  afterEach(async () => {
+    await rm(vault, { recursive: true, force: true })
+  })
+
+  async function write(relativePath: string, text: string): Promise<void> {
+    const full = join(vault, relativePath)
+    await mkdir(join(full, '..'), { recursive: true })
+    await writeFile(full, text, 'utf8')
+  }
+
+  it('titles a note by its first heading rather than its filename', async () => {
+    await write('untitled-3.md', '# Thoughts on filing')
+    const notes = indexToVaultNotes(await buildIndex(vault))
+    expect(notes.map((note) => note.title)).toEqual(['Thoughts on filing'])
+  })
+
+  it('prefers a frontmatter title', async () => {
+    await write('untitled-3.md', ['---', 'title: Proper name', '---', '# Heading'].join('\n'))
+    const notes = indexToVaultNotes(await buildIndex(vault))
+    expect(notes.map((note) => note.title)).toEqual(['Proper name'])
+  })
+
+  it('falls back to the filename when the note names itself nothing', async () => {
+    await write('Reading list.md', 'just prose, no heading')
+    const notes = indexToVaultNotes(await buildIndex(vault))
+    expect(notes.map((note) => note.title)).toEqual(['Reading list'])
+  })
+
+  it('keeps the facts the parser found', async () => {
+    await write('Note.md', ['# Note', '- [ ] a task', 'see [[Elsewhere]] #work'].join('\n'))
+    const indexed = (await buildIndex(vault)).get(join(vault, 'Note.md'))
+    expect(indexed?.parsed.tasks).toHaveLength(1)
+    expect(indexed?.parsed.links[0]?.target).toBe('Elsewhere')
+    expect(indexed?.parsed.tags).toEqual(['work'])
+  })
+
+  it('is keyed by absolute path', async () => {
+    await write('Note.md', '# Note')
+    expect((await buildIndex(vault)).has(join(vault, 'Note.md'))).toBe(true)
+  })
+
+  it('reads more notes than one batch', async () => {
+    for (let i = 0; i < 70; i += 1) {
+      await write(`note-${String(i).padStart(3, '0')}.md`, `# Note ${i}`)
+    }
+    expect((await buildIndex(vault)).size).toBe(70)
+  })
+
+  it('sorts by relative path, not by title', async () => {
+    await write('a.md', '# Zebra')
+    await write('b.md', '# Aardvark')
+    const notes = indexToVaultNotes(await buildIndex(vault))
+    expect(notes.map((note) => note.relativePath)).toEqual(['a.md', 'b.md'])
+  })
+
+  it('is empty for an empty vault', async () => {
+    expect((await buildIndex(vault)).size).toBe(0)
+  })
+})
+
+describe('fallbackTitle', () => {
+  it('drops the extension', () => {
+    expect(fallbackTitle(join('any', 'where', 'Reading list.md'))).toBe('Reading list')
+  })
+
+  it('drops an uppercase extension', () => {
+    expect(fallbackTitle(join('any', 'SHOUTING.MD'))).toBe('SHOUTING')
+  })
+
+  it('keeps dots that are part of the name', () => {
+    expect(fallbackTitle(join('any', '2026-08-20.notes.md'))).toBe('2026-08-20.notes')
   })
 })

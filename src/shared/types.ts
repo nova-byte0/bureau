@@ -40,6 +40,42 @@ export interface VaultNote {
   readonly title: string
 }
 
+/** A `[[wikilink]]`, as written, before anything knows whether it resolves. */
+export interface WikiLink {
+  /** The name as written: `Weekly review`, or `projects/Weekly review`. */
+  readonly target: string
+  /** The `#Heading` part without its hash, or null. */
+  readonly heading: string | null
+  /** The `|shown text` part, or null. */
+  readonly alias: string | null
+  /** 1-based, so it matches the line number an editor would show. */
+  readonly line: number
+}
+
+/** A `- [ ]` or `- [x]` line found in ordinary prose, not a task object. */
+export interface Task {
+  readonly text: string
+  readonly done: boolean
+  readonly line: number
+}
+
+export interface Heading {
+  /** 1 through 6. */
+  readonly level: number
+  readonly text: string
+  readonly line: number
+}
+
+/** Everything a single pass over a note's text can tell us about it. */
+export interface ParsedNote {
+  readonly title: string
+  readonly frontmatter: Record<string, unknown> | null
+  readonly headings: readonly Heading[]
+  readonly links: readonly WikiLink[]
+  readonly tasks: readonly Task[]
+  readonly tags: readonly string[]
+}
+
 /**
  * Exactly the messages the window may send to the main process.
  *
