@@ -81,6 +81,8 @@ export function App(): ReactElement {
   // When the open note was last written. Null until asked, and asked again
   // after every save, because saving is what changes it.
   const [editedAt, setEditedAt] = useState<number | null>(null)
+  // A note that could not be read at all, as opposed to one that is empty.
+  const [unreadable, setUnreadable] = useState(false)
   const [tags, setTags] = useState<readonly TagCount[]>([])
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [tagged, setTagged] = useState<readonly VaultNote[]>([])
@@ -571,9 +573,28 @@ export function App(): ReactElement {
      * sat on "Opening…" for ever. Nothing decorative may ever be in the way of
      * the note itself.
      */
+    /*
+     * An empty note and a note that could not be read are not the same thing,
+     * and treating them as one is how a notes app destroys a note: show an
+     * empty editor for a file that is locked or briefly missing, and the first
+     * keystroke saves nothing over everything.
+     *
+     * Main already tells the two apart — null means it could not be read, and
+     * an empty file reads back as an empty string. This is the window finally
+     * listening to the difference.
+     */
     const load = async (): Promise<void> => {
       const contents = await window.bureau.readNote(selected.path)
-      if (!cancelled) setText(contents ?? '')
+      if (cancelled) return
+      if (contents === null) {
+        // Nothing pending can belong to a note we cannot read.
+        pending.current = null
+        setUnreadable(true)
+        setText(null)
+        return
+      }
+      setUnreadable(false)
+      setText(contents)
     }
     const loadEdited = async (): Promise<void> => {
       const edited = await window.bureau.noteEditedAt(selected.path).catch(() => null)
@@ -873,6 +894,23 @@ export function App(): ReactElement {
                   {notes.length === 0
                     ? 'This vault is empty. Nothing has been written here yet.'
                     : 'Select a note.'}
+                </p>
+              ) : unreadable ? (
+                <p className="status status--failed">
+                  This note could not be read. It may be open in another program, or on a drive that
+                  has gone away.
+                  <br />
+                  Nothing has been changed, and nothing will be written to it.
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => {
+                      setUnreadable(false)
+                      setReloadToken((token) => token + 1)
+                    }}
+                  >
+                    Try again
+                  </button>
                 </p>
               ) : text === null ? (
                 <p className="status">Opening…</p>
