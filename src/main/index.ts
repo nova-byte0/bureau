@@ -1,9 +1,11 @@
-import { BrowserWindow, app, dialog, ipcMain, session, shell } from 'electron'
+import { BrowserWindow, app, dialog, ipcMain, safeStorage, session, shell } from 'electron'
+import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { FSWatcher } from 'chokidar'
 import type {
   AppConfig,
+  GoogleStatus,
   SearchResult,
   TagCount,
   VaultChange,
@@ -11,6 +13,8 @@ import type {
   VaultNote,
   VaultSnapshot,
 } from '../shared/types'
+import type { GoogleTokens } from './google'
+import { authorize, parseTokens, serializeTokens } from './google'
 import { backlinksTo, buildGraph, buildLinkTargets, unresolvedTargets } from './links'
 import { notesWithTag, search, tagIndex } from './search'
 import { DEFAULT_CONFIG, configFile, loadConfig, saveConfig } from './config'
@@ -60,7 +64,16 @@ let currentConfig: AppConfig | null = null
 let noteIndex = new Map<string, IndexedNote>()
 let watcher: FSWatcher | null = null
 let settingsFile = ''
+let tokenFile = ''
 let pendingSave: NodeJS.Timeout | null = null
+/**
+ * The Google tokens, once they have been decrypted. Held in memory like the
+ * index, and equally derived from something on disk — except that this one is
+ * the only copy, so it is written the moment it changes rather than debounced.
+ */
+let googleTokens: GoogleTokens | null = null
+/** Why the last attempt to connect failed, for the window to show. */
+let googleError: string | null = null
 
 function applyContentSecurityPolicy(): void {
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
@@ -267,6 +280,82 @@ async function setVaultPath(vaultPath: string): Promise<AppConfig> {
   return currentConfig
 }
 
+/**
+ * The tokens on disk, encrypted with the key Windows keeps for this user.
+ *
+ * safeStorage is DPAPI here: the bytes are useless on another machine and to
+ * another account, and nothing readable is written. ARCHITECTURE says
+ * credentials go to the OS keychain and never a file; this is the honest
+ * version of that on Windows without a native dependency, and the doc has been
+ * amended to say so rather than left saying something untrue.
+ */
+async function loadTokens(): Promise<GoogleTokens | null> {
+  if (!safeStorage.isEncryptionAvailable()) return null
+  let encrypted: Buffer
+  try {
+    encrypted = await readFile(tokenFile)
+  } catch {
+    return null
+  }
+
+  try {
+    return parseTokens(safeStorage.decryptString(encrypted))
+  } catch {
+    // Written by another machine, another account, or a different Electron.
+    // Unreadable means signed out, never a crash on startup.
+    return null
+  }
+}
+
+async function storeTokens(tokens: GoogleTokens): Promise<void> {
+  const encrypted = safeStorage.encryptString(serializeTokens(tokens))
+  const temporary = `${tokenFile}.tmp`
+  await writeFile(temporary, encrypted)
+  await rename(temporary, tokenFile)
+}
+
+async function forgetTokens(): Promise<void> {
+  googleTokens = null
+  await rm(tokenFile, { force: true })
+}
+
+function googleStatus(): GoogleStatus {
+  if (googleTokens !== null) return { state: 'connected', email: googleTokens.email }
+
+  const clientId = currentConfig?.googleClientId ?? null
+  if (clientId === null) return { state: 'unconfigured', configFile: settingsFile }
+
+  return googleError === null
+    ? { state: 'disconnected' }
+    : { state: 'disconnected', error: googleError }
+}
+
+/**
+ * Sign in, and report how it went rather than throwing across the bridge.
+ *
+ * Read-only: the scopes ask to read a calendar and nothing else, so the worst
+ * this can do is show you something out of date.
+ */
+async function connectGoogle(): Promise<GoogleStatus> {
+  const clientId = currentConfig?.googleClientId ?? null
+  if (clientId === null) return googleStatus()
+
+  googleError = null
+  try {
+    const tokens = await authorize(
+      { clientId, clientSecret: currentConfig?.googleClientSecret ?? null },
+      (url) => {
+        void shell.openExternal(url)
+      },
+    )
+    await storeTokens(tokens)
+    googleTokens = tokens
+  } catch (error) {
+    googleError = error instanceof Error ? error.message : 'Sign-in failed.'
+  }
+  return googleStatus()
+}
+
 function registerHandlers(): void {
   ipcMain.handle('config:get', (): AppConfig => currentConfig ?? DEFAULT_CONFIG)
 
@@ -290,6 +379,16 @@ function registerHandlers(): void {
     const chosen = result.filePaths[0]
     if (result.canceled || chosen === undefined) return current
     return setVaultPath(chosen)
+  })
+
+  ipcMain.handle('google:status', (): GoogleStatus => googleStatus())
+
+  ipcMain.handle('google:connect', (): Promise<GoogleStatus> => connectGoogle())
+
+  ipcMain.handle('google:disconnect', async (): Promise<GoogleStatus> => {
+    await forgetTokens()
+    googleError = null
+    return googleStatus()
   })
 
   ipcMain.handle('vault:snapshot', (): VaultSnapshot => vaultSnapshot())
@@ -465,7 +564,9 @@ async function start(): Promise<void> {
   applyContentSecurityPolicy()
 
   settingsFile = configFile(app.getPath('userData'))
+  tokenFile = join(app.getPath('userData'), 'google-tokens.bin')
   currentConfig = await loadConfig(settingsFile)
+  googleTokens = await loadTokens()
 
   registerHandlers()
 

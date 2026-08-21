@@ -9,6 +9,8 @@ export const DEFAULT_CONFIG: AppConfig = {
   windowBounds: DEFAULT_BOUNDS,
   sidebarVisible: true,
   backlinksVisible: true,
+  googleClientId: null,
+  googleClientSecret: null,
 }
 
 /** Where the config lives, given Electron's userData directory. */
@@ -26,6 +28,11 @@ function positiveNumber(value: unknown, fallback: number): number {
 
 function finiteOrNull(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+/** A setting that is only meaningful as a non-empty string, else absent. */
+function textOrNull(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null
 }
 
 function parseBounds(value: unknown): WindowBounds {
@@ -57,6 +64,8 @@ export function parseConfig(value: unknown): AppConfig {
       typeof sidebarVisible === 'boolean' ? sidebarVisible : DEFAULT_CONFIG.sidebarVisible,
     backlinksVisible:
       typeof backlinksVisible === 'boolean' ? backlinksVisible : DEFAULT_CONFIG.backlinksVisible,
+    googleClientId: textOrNull(value['googleClientId']),
+    googleClientSecret: textOrNull(value['googleClientSecret']),
   }
 }
 

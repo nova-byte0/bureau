@@ -325,6 +325,31 @@ body {
   font-size: 0.8rem;
 }
 
+/*
+ * The calendar connection sits above the vault path: both are "what this copy
+ * of Bureau is pointed at", and neither is about the note you are reading.
+ */
+.sidebar__account {
+  padding: 0.5rem;
+  border-top: 1px solid var(--rule);
+}
+
+.sidebar__account-line {
+  margin: 0;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar__account-hint {
+  margin: 0.15rem 0 0.35rem;
+  color: var(--ink-quiet);
+  font-size: 0.7rem;
+  /* A file path or an error is worth reading in full, so it wraps. */
+  overflow-wrap: anywhere;
+}
+
 .sidebar__vault {
   margin: 0;
   padding: 0.5rem 0.5rem 0;

@@ -3,6 +3,7 @@ import type { IpcRendererEvent } from 'electron'
 import type {
   AppConfig,
   BureauApi,
+  GoogleStatus,
   SearchResult,
   TagCount,
   VaultChange,
@@ -69,6 +70,15 @@ const bureau: BureauApi = {
 
   openDailyNote: (): Promise<VaultNote | null> =>
     ipcRenderer.invoke('note:daily') as Promise<VaultNote | null>,
+
+  getGoogleStatus: (): Promise<GoogleStatus> =>
+    ipcRenderer.invoke('google:status') as Promise<GoogleStatus>,
+
+  connectGoogle: (): Promise<GoogleStatus> =>
+    ipcRenderer.invoke('google:connect') as Promise<GoogleStatus>,
+
+  disconnectGoogle: (): Promise<GoogleStatus> =>
+    ipcRenderer.invoke('google:disconnect') as Promise<GoogleStatus>,
 
   openExternal: (url: string): void => {
     ipcRenderer.send('link:open', url)

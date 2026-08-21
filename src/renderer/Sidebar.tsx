@@ -1,4 +1,5 @@
 import type { ReactElement, ReactNode } from 'react'
+import type { GoogleAccountView } from './google-account'
 
 /**
  * The left column, and what it is currently showing.
@@ -22,6 +23,8 @@ export function Sidebar({
   vaultPath,
   onNewNote,
   onChangeVault,
+  google,
+  onGoogle,
   children,
 }: {
   readonly mode: SidebarMode
@@ -29,6 +32,8 @@ export function Sidebar({
   readonly vaultPath: string
   readonly onNewNote: () => void
   readonly onChangeVault: () => void
+  readonly google: GoogleAccountView
+  readonly onGoogle: (kind: 'connect' | 'disconnect') => void
   readonly children: ReactNode
 }): ReactElement {
   return (
@@ -55,6 +60,22 @@ export function Sidebar({
       </div>
 
       <div className="sidebar__scroll">{children}</div>
+
+      <div className="sidebar__account">
+        <p className="sidebar__account-line">{google.line}</p>
+        {google.hint !== null && <p className="sidebar__account-hint">{google.hint}</p>}
+        {google.action !== null && (
+          <button
+            type="button"
+            className="button button--quiet"
+            onClick={() => {
+              if (google.action !== null) onGoogle(google.action.kind)
+            }}
+          >
+            {google.action.label}
+          </button>
+        )}
+      </div>
 
       <p className="sidebar__vault" title={vaultPath}>
         {vaultPath}

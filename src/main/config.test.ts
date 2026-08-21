@@ -67,6 +67,30 @@ describe('parseConfig', () => {
     expect(config.backlinksVisible).toBe(true)
   })
 
+  it('reads a Google client id that was typed in by hand', () => {
+    const config = parseConfig({
+      googleClientId: '  000000000000-invented.apps.googleusercontent.com  ',
+      googleClientSecret: 'INVENTED-not-actually-a-secret',
+    })
+    expect(config.googleClientId).toBe('000000000000-invented.apps.googleusercontent.com')
+    expect(config.googleClientSecret).toBe('INVENTED-not-actually-a-secret')
+  })
+
+  it.each([
+    ['missing', {}],
+    ['empty', { googleClientId: '' }],
+    ['only spaces', { googleClientId: '   ' }],
+    ['not a string', { googleClientId: 12345 }],
+  ])('treats a client id that is %s as not configured', (_label, value) => {
+    expect(parseConfig(value).googleClientId).toBeNull()
+  })
+
+  it('allows a client id with no secret, since PKCE is what protects the flow', () => {
+    const config = parseConfig({ googleClientId: 'an-id' })
+    expect(config.googleClientId).toBe('an-id')
+    expect(config.googleClientSecret).toBeNull()
+  })
+
   it('refuses a window with no area', () => {
     const config = parseConfig({ windowBounds: { width: 0, height: -20 } })
     expect(config.windowBounds.width).toBe(DEFAULT_CONFIG.windowBounds.width)
@@ -102,6 +126,8 @@ describe('loadConfig and saveConfig', () => {
       windowBounds: { width: 1280, height: 800, x: 100, y: 50 },
       sidebarVisible: false,
       backlinksVisible: false,
+      googleClientId: '000000000000-invented.apps.googleusercontent.com',
+      googleClientSecret: null,
     }
     await saveConfig(file, config)
     await expect(loadConfig(file)).resolves.toEqual(config)

@@ -25,7 +25,34 @@ export interface AppConfig {
   readonly windowBounds: WindowBounds
   readonly sidebarVisible: boolean
   readonly backlinksVisible: boolean
+  /**
+   * The OAuth client this copy of Bureau signs in as. Null until you put one
+   * here by hand, which is deliberate: Bureau has no preferences screen, and
+   * a connector is not a good enough reason to grow one.
+   */
+  readonly googleClientId: string | null
+  /**
+   * Google issues a "secret" to desktop clients and its token endpoint expects
+   * it, but a secret that ships inside an application is not one. PKCE is what
+   * protects this flow, so this sits in the same plain JSON as everything else
+   * — unlike the tokens, which are encrypted.
+   */
+  readonly googleClientSecret: string | null
 }
+
+/**
+ * Whether Bureau can read a calendar, and whose.
+ *
+ * Three states rather than a boolean, because "you have not set this up" and
+ * "you set it up and are signed out" want different words on screen and a
+ * different button underneath them.
+ */
+export type GoogleStatus =
+  /** No client id in the config yet. Carries the file to put one in. */
+  | { readonly state: 'unconfigured'; readonly configFile: string }
+  /** Configured, and nothing signed in. An error is why the last attempt failed. */
+  | { readonly state: 'disconnected'; readonly error?: string }
+  | { readonly state: 'connected'; readonly email: string }
 
 /**
  * A note as the window needs to know about it.
@@ -188,6 +215,15 @@ export interface BureauApi {
   readonly renameNote: (path: string, title: string) => Promise<VaultNote | null>
   /** Today's note, made from the vault's template the first time each day. */
   readonly openDailyNote: () => Promise<VaultNote | null>
+  /** Whether a Google account is connected, and which one. */
+  readonly getGoogleStatus: () => Promise<GoogleStatus>
+  /**
+   * Sign in: consent happens in the OS browser, and the window only learns how
+   * it went. Resolves with the status either way and never throws.
+   */
+  readonly connectGoogle: () => Promise<GoogleStatus>
+  /** Forget the tokens. Revoking access at Google's end is a separate matter. */
+  readonly disconnectGoogle: () => Promise<GoogleStatus>
   /** Hand a link to the OS browser. Main refuses anything but http and https. */
   readonly openExternal: (url: string) => void
   /** Subscribe to vault changes. Returns the function that unsubscribes. */

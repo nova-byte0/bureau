@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import type { AppConfig, TagCount, VaultGraph, VaultNote } from '../shared/types'
+import type { AppConfig, GoogleStatus, TagCount, VaultGraph, VaultNote } from '../shared/types'
 import type { Command, OverlayItem } from './commands'
 import { hotkeyMatches, overlayItemsFor } from './commands'
+import { describeGoogleAccount } from './google-account'
 import type { EditorView } from '@codemirror/view'
 import { Editor, jumpToLine } from './editor/Editor'
 import { applyFormat } from './editor/format'
@@ -74,6 +75,10 @@ export function App(): ReactElement {
   // The main area normally holds the editor. The graph is the one thing so
   // far that takes it over rather than sitting beside it.
   const [showGraph, setShowGraph] = useState(false)
+  // Whether a calendar can be read, and whose. Asked for once on startup and
+  // then only after something we did could have changed it.
+  const [googleStatus, setGoogleStatus] = useState<GoogleStatus>({ state: 'disconnected' })
+  const [connecting, setConnecting] = useState(false)
   const [graph, setGraph] = useState<VaultGraph>({ nodes: [], edges: [] })
 
   // What has been typed but not yet written, and the timer that will write it.
@@ -321,6 +326,30 @@ export function App(): ReactElement {
     void run()
   }, [flush])
 
+  const google = useMemo(
+    () => describeGoogleAccount(googleStatus, connecting),
+    [googleStatus, connecting],
+  )
+
+  /**
+   * Connecting hands you to the browser and waits. Disconnecting only forgets
+   * the tokens here — it does not revoke anything at Google's end, and saying
+   * otherwise would be a lie about somebody else's account.
+   */
+  const onGoogle = useCallback((kind: 'connect' | 'disconnect'): void => {
+    if (kind === 'disconnect') {
+      void window.bureau.disconnectGoogle().then(setGoogleStatus)
+      return
+    }
+    setConnecting(true)
+    void window.bureau
+      .connectGoogle()
+      .then(setGoogleStatus)
+      .finally(() => {
+        setConnecting(false)
+      })
+  }, [])
+
   const commands = useMemo<readonly Command[]>(
     () => [
       { id: 'note.new', label: 'New note', hotkey: { key: 'n', ctrl: true }, run: newNote },
@@ -375,6 +404,17 @@ export function App(): ReactElement {
         hotkey: { key: 'b', ctrl: true },
         run: toggleSidebar,
       },
+      ...(google.action === null
+        ? []
+        : [
+            {
+              id: `google.${google.action.kind}`,
+              label: google.action.commandLabel,
+              run: () => {
+                if (google.action !== null) onGoogle(google.action.kind)
+              },
+            },
+          ]),
       {
         id: 'vault.change',
         label: 'Change vault folder…',
@@ -383,19 +423,21 @@ export function App(): ReactElement {
         },
       },
     ],
-    [newNote, openToday, toggleSidebar, toggleBacklinks],
+    [newNote, openToday, toggleSidebar, toggleBacklinks, google, onGoogle],
   )
 
   useEffect(() => {
     let cancelled = false
     const load = async (): Promise<void> => {
-      const [nextConfig, nextSuggested] = await Promise.all([
+      const [nextConfig, nextSuggested, nextGoogle] = await Promise.all([
         window.bureau.getConfig(),
         window.bureau.getSuggestedVault(),
+        window.bureau.getGoogleStatus(),
       ])
       if (cancelled) return
       setConfig(nextConfig)
       setSuggested(nextSuggested)
+      setGoogleStatus(nextGoogle)
     }
     void load()
     return () => {
@@ -613,6 +655,8 @@ export function App(): ReactElement {
             onChangeVault={() => {
               void window.bureau.chooseVault().then(setConfig)
             }}
+            google={google}
+            onGoogle={onGoogle}
           >
             {sidebarMode === 'search' && (
               <>
