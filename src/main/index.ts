@@ -158,6 +158,30 @@ function rememberBounds(window: BrowserWindow): void {
   scheduleConfigSave()
 }
 
+/**
+ * The window has no title bar of its own. The app bar is the title bar.
+ *
+ * `titleBarStyle: 'hidden'` with an overlay keeps the real system buttons —
+ * drawn by Windows, in the right place, with snap layouts on hover and every
+ * behaviour people expect — while the app's own chrome runs underneath them.
+ * Drawing our own minimize and maximize would mean reimplementing all of that
+ * badly.
+ *
+ * These three colours are the one place the palette is repeated outside the
+ * stylesheet, because Windows needs them before a single line of CSS has
+ * loaded. styles.css says so next to the tokens they mirror.
+ */
+const CHROME = {
+  /** --slot */
+  bar: '#251c18',
+  /** --ink */
+  symbol: '#e8dfd2',
+  /** --ground, so opening the app does not flash a different dark. */
+  ground: '#1c1815',
+  /** Matches the height the app bar comes out at. */
+  height: 40,
+}
+
 async function createWindow(config: AppConfig): Promise<void> {
   const { width, height, x, y } = config.windowBounds
   const placement = x !== null && y !== null ? { x, y } : {}
@@ -170,7 +194,13 @@ async function createWindow(config: AppConfig): Promise<void> {
     minHeight: 400,
     title: 'Bureau',
     // Matches the renderer's background so there is no white flash on open.
-    backgroundColor: '#14120f',
+    backgroundColor: CHROME.ground,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: {
+      color: CHROME.bar,
+      symbolColor: CHROME.symbol,
+      height: CHROME.height,
+    },
     show: false,
     autoHideMenuBar: true,
     webPreferences: {

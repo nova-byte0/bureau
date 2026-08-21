@@ -23,7 +23,9 @@
 
   /* The desk: darker than the charcoal the palette structures things with. */
   --ground: #1c1815;
-  /* The cubbies either side, in the wood the desk is made of. */
+  /* The cubbies either side, in the wood the desk is made of.
+     Repeated in main/index.ts, which paints the window buttons before any of
+     this has loaded. Change both. */
   --slot: #251c18;
   /* A card standing in a cubby, lit from the front. */
   --card: #2b2621;
@@ -85,6 +87,23 @@ body {
   filter: drop-shadow(var(--shadow));
 }
 
+/*
+ * First run has no app bar, so it has no title bar either — nothing to drag
+ * the window by and nothing keeping the wordmark out from under the system
+ * buttons. It gets its own strip.
+ */
+.shell::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: env(titlebar-area-height, 40px);
+  -webkit-app-region: drag;
+}
+
+.shell button {
+  -webkit-app-region: no-drag;
+}
+
 .shell {
   min-height: 100vh;
   display: flex;
@@ -93,6 +112,9 @@ body {
   justify-content: center;
   gap: 0.25rem;
   padding: 2rem;
+  /* After the shorthand, or the shorthand wins and the wordmark sits under
+     the close button. */
+  padding-top: calc(2rem + env(titlebar-area-height, 40px));
   text-align: center;
 }
 
@@ -230,7 +252,15 @@ body {
   flex-direction: column;
 }
 
-/* The chrome band is the desk the canvas sits on, so it is made of the wood. */
+/*
+ * The chrome band is the desk the canvas sits on, so it is made of the wood.
+ *
+ * It is also the window's title bar. There is no bar above it: the app runs to
+ * the top edge of the window, and the system buttons are drawn into the right
+ * of this one. Empty space here drags the window, snaps it and maximises on a
+ * double click, exactly as a title bar should — everything you can actually
+ * click opts out of that below.
+ */
 .bar {
   display: flex;
   align-items: center;
@@ -239,6 +269,24 @@ body {
   background: var(--slot);
   border-bottom: 1px solid var(--rule);
   flex: none;
+  -webkit-app-region: drag;
+  min-height: env(titlebar-area-height, 40px);
+  /* Keep the app's own controls clear of the system buttons, whatever width
+     the operating system decides to give them. */
+  padding-right: calc(100vw - env(titlebar-area-width, 100vw) + 0.5rem);
+}
+
+.bar button,
+.bar input {
+  -webkit-app-region: no-drag;
+}
+
+/* The window lost its name along with its title bar, so the mark carries it. */
+.bar__mark {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin-left: 0.15rem;
 }
 
 .bar__title {
