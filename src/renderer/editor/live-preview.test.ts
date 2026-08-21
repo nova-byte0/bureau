@@ -2,7 +2,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import { decorationsFor, urlAt } from './live-preview'
+import { decorationsFor, frontMatterRange, urlAt } from './live-preview'
 
 /**
  * These run without a browser. An EditorState parses markdown perfectly well on
@@ -234,5 +234,65 @@ describe('the checkbox widget', () => {
     for (const widget of widgets) {
       expect(doc.slice(widget.from, widget.to)).toBe(widget.done ? '[x]' : '[ ]')
     }
+  })
+})
+
+describe('frontmatter', () => {
+  const note = [
+    '---',
+    "event: 'google:abc'",
+    "date: '2026-08-21'",
+    '---',
+    '',
+    '# A meeting',
+    '',
+  ].join('\n')
+
+  it('finds the block at the top of a note', () => {
+    const range = frontMatterRange(stateFor(note))
+    expect(range).not.toBeNull()
+    expect(note.slice(range?.from, range?.to)).toBe(
+      ['---', "event: 'google:abc'", "date: '2026-08-21'", '---'].join('\n'),
+    )
+  })
+
+  it('draws it small and quiet rather than as the heading markdown thinks it is', () => {
+    const classes = lineClasses(note)
+    expect(classes.slice(0, 4)).toEqual([
+      'cm-md-front-line',
+      'cm-md-front-line',
+      'cm-md-front-line',
+      'cm-md-front-line',
+    ])
+  })
+
+  it('stops at the closing marker and leaves the note alone', () => {
+    expect(lineClasses(note).length).toBe(4)
+  })
+
+  it('is not fooled by a rule in the middle of a note', () => {
+    expect(frontMatterRange(stateFor(['# A note', '', '---', '', 'text'].join('\n')))).toBeNull()
+  })
+
+  it('needs a closing marker, so an opening rule alone is just a rule', () => {
+    expect(frontMatterRange(stateFor(['---', '', 'just a note'].join('\n')))).toBeNull()
+  })
+
+  it('ignores a closing marker far too far down to be frontmatter', () => {
+    const long = ['---', ...Array.from({ length: 60 }, () => 'a line'), '---'].join('\n')
+    expect(frontMatterRange(stateFor(long))).toBeNull()
+  })
+
+  it('has nothing to find in an empty note', () => {
+    expect(frontMatterRange(stateFor(''))).toBeNull()
+  })
+
+  it('has nothing to find in a note that is only a rule', () => {
+    expect(frontMatterRange(stateFor('---'))).toBeNull()
+  })
+
+  it('handles an empty block, which is still a block', () => {
+    const range = frontMatterRange(stateFor(['---', '---', '', 'text'].join('\n')))
+    expect(range).toEqual({ from: 0, to: 7 })
   })
 })

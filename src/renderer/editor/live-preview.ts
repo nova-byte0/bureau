@@ -94,6 +94,33 @@ class CheckboxWidget extends WidgetType {
   }
 }
 
+/**
+ * The frontmatter block at the very top of a note, if there is one.
+ *
+ * Markdown has no idea this is metadata. A `---`, some text, and another `---`
+ * is a horizontal rule followed by a paragraph followed by — because a
+ * paragraph with `---` under it is a setext heading — one enormous title. That
+ * is exactly what a note with frontmatter looked like: four lines of YAML
+ * rendered larger than the note's own heading, above the note's own heading.
+ *
+ * Found by reading lines rather than by asking the syntax tree, because the
+ * tree is where the misunderstanding is.
+ */
+export function frontMatterRange(state: EditorState): { from: number; to: number } | null {
+  const { doc } = state
+  if (doc.lines < 2) return null
+  if (doc.line(1).text.trim() !== '---') return null
+
+  // A cap, so a note that opens with a rule and never closes one does not turn
+  // the whole document into metadata.
+  const limit = Math.min(doc.lines, 40)
+  for (let number = 2; number <= limit; number += 1) {
+    const line = doc.line(number)
+    if (line.text.trim() === '---') return { from: doc.line(1).from, to: line.to }
+  }
+  return null
+}
+
 /** Lines the selection touches, which keep showing their raw markdown. */
 function activeLines(state: EditorState): Set<number> {
   const lines = new Set<number>()
@@ -141,6 +168,14 @@ export function decorationsFor(state: EditorState, from: number, to: number): Ra
       const line = doc.line(number)
       found.push(Decoration.line({ class: className }).range(line.from))
     }
+  }
+
+  // Before anything the tree says: frontmatter is metadata, not prose, and is
+  // drawn small and quiet rather than as the heading markdown mistook it for.
+  const front = frontMatterRange(state)
+  if (front !== null && front.from < to && front.to > from) {
+    decorateLines(front.from, front.to, 'cm-md-front-line')
+    found.push(Decoration.mark({ class: 'cm-md-front' }).range(front.from, front.to))
   }
 
   syntaxTree(state).iterate({
@@ -245,6 +280,23 @@ const livePreviewTheme = EditorView.theme({
   },
   '.cm-md-task--done': {
     borderColor: 'var(--accent)',
+  },
+  /*
+   * The !important is load-bearing and not laziness. The syntax highlighter has
+   * already decided this block is a heading and sized it accordingly; this is
+   * the same specificity arriving later, and without it the frontmatter stays
+   * enormous. The alternative is teaching the markdown parser about
+   * frontmatter, which is a dependency or a block-parser extension for a
+   * four-line cosmetic problem.
+   */
+  '.cm-md-front': {
+    fontSize: '0.78em !important',
+    fontWeight: '400 !important',
+    fontFamily: MONOSPACE,
+    color: 'var(--ink-quiet)',
+  },
+  '.cm-md-front-line': {
+    lineHeight: '1.45',
   },
 })
 
