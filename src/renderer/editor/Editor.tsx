@@ -49,6 +49,7 @@ export function Editor({
   onOpenLink,
   viewRef,
   wiki,
+  startLine,
 }: {
   readonly initialText: string
   readonly onChange: (text: string) => void
@@ -65,6 +66,8 @@ export function Editor({
    * would throw away undo history and the cursor.
    */
   readonly wiki: WikiLinkContext
+  /** 1-based. Where a search result wants you to land. */
+  readonly startLine?: number
 }): ReactElement {
   const host = useRef<HTMLDivElement | null>(null)
 
@@ -73,6 +76,7 @@ export function Editor({
   // needing to be torn down and rebuilt. App remounts this component with a
   // key when a different note is opened.
   const openingText = useRef(initialText)
+  const openingLine = useRef(startLine)
   const notify = useRef(onChange)
   const openLink = useRef(onOpenLink)
   const wikiContext = useRef(wiki)
@@ -118,6 +122,7 @@ export function Editor({
       }),
     })
     view.focus()
+    if (openingLine.current !== undefined) jumpToLine(view, openingLine.current)
     viewRef.current = view
 
     return () => {
@@ -127,4 +132,20 @@ export function Editor({
   }, [viewRef])
 
   return <div className="editor" ref={host} />
+}
+
+/**
+ * Put the cursor on a line and show it.
+ *
+ * Used when a search result is in the note already open, where remounting the
+ * editor to move the cursor would throw away the undo history for nothing.
+ */
+export function jumpToLine(view: EditorView, line: number): void {
+  const clamped = Math.min(Math.max(line, 1), view.state.doc.lines)
+  const at = view.state.doc.line(clamped)
+  view.dispatch({
+    selection: { anchor: at.from },
+    effects: EditorView.scrollIntoView(at.from, { y: 'center' }),
+  })
+  view.focus()
 }

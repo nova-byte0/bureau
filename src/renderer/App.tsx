@@ -4,10 +4,14 @@ import type { AppConfig, VaultNote } from '../shared/types'
 import type { Command } from './commands'
 import { formatHotkey, hotkeyMatches } from './commands'
 import type { EditorView } from '@codemirror/view'
-import { Editor } from './editor/Editor'
+import { Editor, jumpToLine } from './editor/Editor'
 import { applyFormat } from './editor/format'
 import type { WikiLinkContext } from './editor/wikilink'
+import type { SearchResult } from '../shared/types'
 import { FirstRun } from './FirstRun'
+import { SearchResults } from './SearchResults'
+import type { SidebarMode } from './Sidebar'
+import { Sidebar } from './Sidebar'
 import { NoteList } from './NoteList'
 import type { SaveState } from './TopBar'
 import { TopBar } from './TopBar'
@@ -15,7 +19,10 @@ import { Backlinks } from './panels/Backlinks'
 import { Overlay } from './overlays/Overlay'
 import type { OverlayItem } from './overlays/Overlay'
 
-type OpenOverlay = 'palette' | 'switcher' | null
+type OpenOverlay = 'palette' | 'switcher' | 'search' | null
+
+/** Long enough that typing does not fire a search per keystroke. */
+const SEARCH_DEBOUNCE_MS = 120
 
 function commandItems(commands: readonly Command[]): OverlayItem[] {
   return commands.map((command) => ({
@@ -41,6 +48,18 @@ function noteItems(notes: readonly VaultNote[]): OverlayItem[] {
 
 const SAVE_DEBOUNCE_MS = 500
 
+/** Stable, so an empty query does not hand the overlay a new array each render. */
+const NO_RESULTS: readonly SearchResult[] = []
+
+const OVERLAY_TEXT: Record<
+  'palette' | 'switcher' | 'search',
+  { placeholder: string; empty: string }
+> = {
+  palette: { placeholder: 'Type a command…', empty: 'No such command.' },
+  switcher: { placeholder: 'Open a note…', empty: 'No note matches.' },
+  search: { placeholder: 'Search every note…', empty: 'Nothing matches.' },
+}
+
 export function App(): ReactElement {
   const [config, setConfig] = useState<AppConfig | null>(null)
   const [suggested, setSuggested] = useState<string | null>(null)
@@ -58,6 +77,10 @@ export function App(): ReactElement {
   const [draftName, setDraftName] = useState('')
   const [renameFailed, setRenameFailed] = useState(false)
   const [backlinks, setBacklinks] = useState<readonly VaultNote[]>([])
+  const [sidebarMode, setSidebarMode] = useState<SidebarMode>('notes')
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<readonly SearchResult[]>([])
+  const [startLine, setStartLine] = useState<number | undefined>(undefined)
 
   // What has been typed but not yet written, and the timer that will write it.
   const pending = useRef<{ path: string; text: string } | null>(null)
@@ -132,6 +155,51 @@ export function App(): ReactElement {
     }
     void run()
   }, [selected, draftName])
+
+  useEffect(() => {
+    // Nothing to ask for. Clearing is derived below rather than set here,
+    // because an effect that sets state on render is a second render for free.
+    if (query.trim() === '') return
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      void window.bureau.search(query).then((found) => {
+        if (!cancelled) setResults(found)
+      })
+    }, SEARCH_DEBOUNCE_MS)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+    // notes is a dependency because editing a note changes what it says, and a
+    // result list that does not notice is a list of things that used to match.
+  }, [query, notes])
+
+  // The last answer is kept in state, but an emptied box shows nothing rather
+  // than the results of the query you just deleted.
+  const shownResults = query.trim() === '' ? NO_RESULTS : results
+
+  /** Open a note at a line, which is what a search result is for. */
+  const openAt = useCallback(
+    (path: string, line: number): void => {
+      const note = notes.find((entry) => entry.path === path)
+      if (note === undefined) return
+
+      if (note.path === selected?.path) {
+        // Already open: move the cursor rather than rebuilding the editor,
+        // which would throw away the undo history to go nowhere.
+        const view = editorView.current
+        if (view !== null) jumpToLine(view, line)
+        return
+      }
+
+      void flush().then(() => {
+        setStartLine(line)
+        setText(null)
+        setSelected(note)
+      })
+    },
+    [notes, selected, flush],
+  )
 
   /**
    * Follow a `[[link]]`: open the note it means, or write it.
@@ -221,6 +289,15 @@ export function App(): ReactElement {
         label: "Today's note",
         hotkey: { key: 'd', ctrl: true },
         run: openToday,
+      },
+      {
+        id: 'search.open',
+        label: 'Search notes…',
+        hotkey: { key: 'f', ctrl: true, shift: true },
+        run: () => {
+          setQuery('')
+          setOverlay('search')
+        },
       },
       {
         id: 'note.open',
@@ -409,16 +486,24 @@ export function App(): ReactElement {
   const pickFromOverlay = useCallback(
     (id: string): void => {
       const wasPalette = overlay === 'palette'
+      const wasSearch = overlay === 'search'
       setOverlay(null)
       if (wasPalette) {
         // A command may open the other overlay; that runs after this closes it.
         commands.find((command) => command.id === id)?.run()
         return
       }
+      if (wasSearch) {
+        // Land on the line that matched, not the top of the note.
+        const hit = shownResults.find((result) => result.path === id)
+        openAt(id, hit?.hits[0]?.line ?? 1)
+        return
+      }
+
       const note = notes.find((entry) => entry.path === id)
       if (note !== undefined) selectNote(note)
     },
-    [overlay, commands, notes, selectNote],
+    [overlay, commands, notes, selectNote, shownResults, openAt],
   )
 
   if (config === null) {
@@ -472,26 +557,34 @@ export function App(): ReactElement {
 
       <div className="body">
         {sidebarVisible && (
-          <nav id="notes-sidebar" className="sidebar" aria-label="Notes">
-            <button type="button" className="new-note" onClick={newNote} title="New note (Ctrl N)">
-              <span aria-hidden="true">+</span> New note
-            </button>
-            <div className="sidebar__scroll">
+          <Sidebar
+            mode={sidebarMode}
+            onMode={setSidebarMode}
+            vaultPath={config.vaultPath}
+            onNewNote={newNote}
+            onChangeVault={() => {
+              void window.bureau.chooseVault().then(setConfig)
+            }}
+          >
+            {sidebarMode === 'search' ? (
+              <>
+                <input
+                  className="sidebar__search"
+                  type="search"
+                  value={query}
+                  placeholder="Search every note…"
+                  spellCheck={false}
+                  aria-label="Search notes"
+                  onChange={(event) => {
+                    setQuery(event.target.value)
+                  }}
+                />
+                <SearchResults query={query} results={shownResults} onOpen={openAt} />
+              </>
+            ) : (
               <NoteList notes={notes} selected={selected} onSelect={selectNote} />
-            </div>
-            <p className="sidebar__vault" title={config.vaultPath}>
-              {config.vaultPath}
-            </p>
-            <button
-              type="button"
-              className="button button--quiet"
-              onClick={() => {
-                void window.bureau.chooseVault().then(setConfig)
-              }}
-            >
-              Change folder…
-            </button>
-          </nav>
+            )}
+          </Sidebar>
         )}
 
         <section className="main">
@@ -505,7 +598,7 @@ export function App(): ReactElement {
             <p className="status">Opening…</p>
           ) : (
             <Editor
-              key={`${selected.path}:${String(reloadToken)}`}
+              key={`${selected.path}:${String(reloadToken)}:${String(startLine ?? 0)}`}
               initialText={text}
               onChange={handleChange}
               onOpenLink={(url) => {
@@ -513,6 +606,7 @@ export function App(): ReactElement {
               }}
               viewRef={editorView}
               wiki={wiki}
+              startLine={startLine}
             />
           )}
         </section>
@@ -524,13 +618,16 @@ export function App(): ReactElement {
 
       {overlay !== null && (
         <Overlay
-          placeholder={overlay === 'palette' ? 'Type a command…' : 'Open a note…'}
-          emptyMessage={overlay === 'palette' ? 'No such command.' : 'No note matches.'}
+          placeholder={OVERLAY_TEXT[overlay].placeholder}
+          emptyMessage={OVERLAY_TEXT[overlay].empty}
           items={overlayItems}
           onPick={pickFromOverlay}
           onClose={() => {
             setOverlay(null)
           }}
+          // Search is answered by main, so the overlay reports the query
+          // instead of filtering the list it was handed.
+          onQuery={overlay === 'search' ? setQuery : undefined}
         />
       )}
     </div>

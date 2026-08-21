@@ -61,19 +61,32 @@ export function Overlay({
   emptyMessage,
   onPick,
   onClose,
+  onQuery,
 }: {
   readonly placeholder: string
   readonly items: readonly OverlayItem[]
   readonly emptyMessage: string
   readonly onPick: (id: string) => void
   readonly onClose: () => void
+  /**
+   * Given, the query is reported rather than used to filter: the items are
+   * already the answer to it. The palette and switcher filter what they were
+   * handed; search asks main and is handed the result.
+   */
+  readonly onQuery?: (query: string) => void
 }): ReactElement {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const input = useRef<HTMLInputElement | null>(null)
   const list = useRef<HTMLUListElement | null>(null)
 
-  const matches = useMemo(() => rank(items, query, (item) => item.label), [items, query])
+  const matches = useMemo(
+    () =>
+      onQuery === undefined
+        ? rank(items, query, (item) => item.label)
+        : items.map((item) => ({ item, positions: [] as readonly number[] })),
+    [items, query, onQuery],
+  )
 
   // Clamped at render rather than corrected in an effect, so the list can never
   // paint with a selection that is off the end of it.
@@ -131,6 +144,7 @@ export function Overlay({
           onChange={(event) => {
             setQuery(event.target.value)
             setActive(0)
+            onQuery?.(event.target.value)
           }}
           onKeyDown={handleKey}
         />

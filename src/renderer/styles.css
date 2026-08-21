@@ -561,3 +561,123 @@ body {
   margin: 0;
   padding: 0;
 }
+
+/* ---- sidebar modes and search ------------------------------------------ */
+
+.modes {
+  display: flex;
+  gap: 0.1rem;
+  margin-bottom: 0.35rem;
+}
+
+.mode {
+  flex: 1;
+  font: inherit;
+  font-size: 0.72rem;
+  padding: 0.25rem 0.2rem;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-quiet);
+  cursor: pointer;
+}
+
+.mode:hover {
+  color: var(--ink);
+}
+
+.mode--on {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.sidebar__search {
+  width: 100%;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.35rem 0.5rem;
+  margin-bottom: 0.4rem;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink);
+}
+
+.sidebar__search:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.result {
+  margin-bottom: 0.6rem;
+}
+
+.result__note {
+  width: 100%;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: left;
+  padding: 0.2rem 0.5rem;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.result__note:hover {
+  background: var(--rule);
+}
+
+.result__hit {
+  display: flex;
+  gap: 0.5rem;
+  width: 100%;
+  font: inherit;
+  font-size: 0.75rem;
+  text-align: left;
+  padding: 0.15rem 0.5rem;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-quiet);
+  cursor: pointer;
+}
+
+.result__hit:hover {
+  background: var(--rule);
+  color: var(--ink);
+}
+
+.result__line {
+  flex: none;
+  min-width: 1.6rem;
+  text-align: right;
+  font-family: ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
+  font-size: 0.68rem;
+  opacity: 0.6;
+}
+
+.result__text {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.result__match {
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+}
