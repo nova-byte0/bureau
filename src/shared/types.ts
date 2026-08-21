@@ -195,6 +195,24 @@ export interface CalendarEvent {
 }
 
 /**
+ * An open `- [ ]` line out of a recent daily note.
+ *
+ * Not a task object, and nothing new to learn: it is the same line sitting in
+ * the same note, found again. Which is why it carries where it came from —
+ * clicking it takes you to the line, and finishing it means ticking it there,
+ * in your own note, not in a list the app owns.
+ */
+export interface TodayTask {
+  readonly text: string
+  /** 1-based, so it matches the line number an editor would show. */
+  readonly line: number
+  readonly path: string
+  readonly relativePath: string
+  /** The daily note's own date, YYYY-MM-DD. What makes it recent. */
+  readonly date: string
+}
+
+/**
  * What today looks like, or why it could not be found out.
  *
  * Never both, and never stale: nothing is cached to disk, so a day that cannot
@@ -261,6 +279,11 @@ export interface BureauApi {
    * nowhere: this is a view of somebody else's data, not a copy of it.
    */
   readonly getToday: () => Promise<TodayEvents>
+  /**
+   * Open tasks from the last week of daily notes. From the index, so this
+   * works with no network and no account: your own text always shows.
+   */
+  readonly getTodayTasks: () => Promise<readonly TodayTask[]>
   /** Hand a link to the OS browser. Main refuses anything but http and https. */
   readonly openExternal: (url: string) => void
   /** Subscribe to vault changes. Returns the function that unsubscribes. */

@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
-import type { GoogleStatus, TodayEvents } from '../shared/types'
-import { eventRows, todayLabel, todaySummary } from './today-rows'
+import type { GoogleStatus, TodayEvents, TodayTask } from '../shared/types'
+import { eventRows, isoDay, taskRows, todayLabel, todaySummary } from './today-rows'
 
 /**
  * The day, and the first screen in Bureau that shows something you did not
@@ -15,22 +15,27 @@ import { eventRows, todayLabel, todaySummary } from './today-rows'
 export function Today({
   status,
   today,
+  tasks,
   loading,
   now,
   onRefresh,
   onConnect,
   onOpenLink,
+  onOpenTask,
 }: {
   readonly status: GoogleStatus
   readonly today: TodayEvents | null
+  readonly tasks: readonly TodayTask[]
   readonly loading: boolean
   /** Passed in rather than read here, so what is shown is a pure function of it. */
   readonly now: Date
   readonly onRefresh: () => void
   readonly onConnect: () => void
   readonly onOpenLink: (url: string) => void
+  readonly onOpenTask: (path: string, line: number) => void
 }): ReactElement {
   const rows = today?.state === 'events' ? eventRows(today.events, now) : []
+  const tasksToDo = taskRows(tasks, isoDay(now))
 
   return (
     <section className="today">
@@ -94,6 +99,36 @@ export function Today({
           ))}
         </ol>
       )}
+
+      <section className="today__tasks">
+        <h2 className="today__heading">Still open</h2>
+        {tasksToDo.length === 0 ? (
+          // Not "0 tasks": an empty list here means the last week of daily
+          // notes has nothing outstanding in it, which is worth saying plainly.
+          <p className="today__note">Nothing outstanding in the last week of daily notes.</p>
+        ) : (
+          <ul className="today__list">
+            {tasksToDo.map((row) => (
+              <li key={row.id} className="today__task">
+                <button
+                  type="button"
+                  className="today__task-open"
+                  title={`Open ${row.when.toLowerCase()}'s note at this line`}
+                  onClick={() => {
+                    onOpenTask(row.path, row.line)
+                  }}
+                >
+                  <span className="today__box" aria-hidden="true">
+                    ☐
+                  </span>
+                  <span className="today__task-text">{row.text}</span>
+                  {row.carried && <span className="today__when">{row.when}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </section>
   )
 }

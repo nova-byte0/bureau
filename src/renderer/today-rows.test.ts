@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import type { CalendarEvent } from '../shared/types'
-import { eventRows, formatTime, todayLabel, todaySummary } from './today-rows'
+import type { CalendarEvent, TodayTask } from '../shared/types'
+import {
+  eventRows,
+  formatTime,
+  isoDay,
+  plainTaskText,
+  taskDayLabel,
+  taskRows,
+  todayLabel,
+  todaySummary,
+} from './today-rows'
 
 /** Local times, so the tests mean the same thing wherever they run. */
 function at(hour: number, minute = 0): Date {
@@ -135,5 +144,99 @@ describe('todaySummary', () => {
     )
     expect(todaySummary(rows)).toContain('2 left')
     expect(todaySummary(rows)).toContain('Standup')
+  })
+})
+
+function task(partial: Partial<TodayTask> & { readonly line: number }): TodayTask {
+  return {
+    text: 'tidy the desk',
+    path: 'C:\\vault\\daily\\2026-08-21.md',
+    relativePath: 'daily/2026-08-21.md',
+    date: '2026-08-21',
+    ...partial,
+  }
+}
+
+describe('plainTaskText', () => {
+  it('shows the name inside a link, not the brackets', () => {
+    expect(plainTaskText('read more about [[Divine Chocolate]]')).toBe(
+      'read more about Divine Chocolate',
+    )
+  })
+
+  it('shows the words you chose when a link has an alias', () => {
+    expect(plainTaskText('ask [[Weekly review|the review]] about it')).toBe(
+      'ask the review about it',
+    )
+  })
+
+  it('drops a heading from a link to one', () => {
+    expect(plainTaskText('check [[A note#Halfway down]]')).toBe('check A note')
+  })
+
+  it('handles a line with two links in it', () => {
+    expect(plainTaskText('[[One]] then [[Two]]')).toBe('One then Two')
+  })
+
+  it('leaves a line with no links alone', () => {
+    expect(plainTaskText('water the plants')).toBe('water the plants')
+  })
+})
+
+describe('taskDayLabel', () => {
+  it('calls today Today', () => {
+    expect(taskDayLabel('2026-08-21', '2026-08-21')).toBe('Today')
+  })
+
+  it('calls the day before Yesterday', () => {
+    expect(taskDayLabel('2026-08-20', '2026-08-21')).toBe('Yesterday')
+  })
+
+  it('names the weekday for anything older', () => {
+    // 17 August 2026 was a Monday.
+    expect(taskDayLabel('2026-08-17', '2026-08-21')).toBe(
+      new Date(2026, 7, 17).toLocaleDateString([], { weekday: 'long' }),
+    )
+  })
+
+  it('works across the end of a month', () => {
+    expect(taskDayLabel('2026-07-31', '2026-08-01')).toBe('Yesterday')
+  })
+
+  it('gives back a date it cannot read rather than inventing a day', () => {
+    expect(taskDayLabel('not a date', '2026-08-21')).toBe('not a date')
+  })
+})
+
+describe('taskRows', () => {
+  it('marks anything not written today as carried over', () => {
+    const rows = taskRows([task({ line: 4 }), task({ line: 2, date: '2026-08-19' })], '2026-08-21')
+    expect(rows[0]?.carried).toBe(false)
+    expect(rows[1]?.carried).toBe(true)
+  })
+
+  it('keeps the note and the line, so a click can go there', () => {
+    const rows = taskRows([task({ line: 7 })], '2026-08-21')
+    expect(rows[0]).toMatchObject({ path: 'C:\\vault\\daily\\2026-08-21.md', line: 7 })
+  })
+
+  it('gives two tasks on the same day different ids', () => {
+    const rows = taskRows([task({ line: 4 }), task({ line: 5 })], '2026-08-21')
+    expect(rows[0]?.id).not.toBe(rows[1]?.id)
+  })
+
+  it('has nothing to show for no tasks', () => {
+    expect(taskRows([], '2026-08-21')).toEqual([])
+  })
+})
+
+describe('isoDay', () => {
+  it('writes the local date the way the daily notes are named', () => {
+    expect(isoDay(new Date(2026, 7, 3, 23, 45))).toBe('2026-08-03')
+  })
+
+  it('is the day you are standing in, not the day in Greenwich', () => {
+    const lateAtNight = new Date(2026, 0, 1, 23, 30)
+    expect(isoDay(lateAtNight)).toBe('2026-01-01')
   })
 })

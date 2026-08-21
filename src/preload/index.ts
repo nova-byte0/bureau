@@ -5,6 +5,7 @@ import type {
   BureauApi,
   GoogleStatus,
   TodayEvents,
+  TodayTask,
   SearchResult,
   TagCount,
   VaultChange,
@@ -83,6 +84,9 @@ const bureau: BureauApi = {
 
   getToday: (): Promise<TodayEvents> =>
     ipcRenderer.invoke('calendar:today') as Promise<TodayEvents>,
+
+  getTodayTasks: (): Promise<readonly TodayTask[]> =>
+    ipcRenderer.invoke('vault:today-tasks') as Promise<readonly TodayTask[]>,
 
   openExternal: (url: string): void => {
     ipcRenderer.send('link:open', url)

@@ -8,6 +8,7 @@ import type {
   GoogleStatus,
   SearchResult,
   TodayEvents,
+  TodayTask,
   TagCount,
   VaultChange,
   VaultGraph,
@@ -25,11 +26,12 @@ import {
   serializeTokens,
 } from './google'
 import { backlinksTo, buildGraph, buildLinkTargets, unresolvedTargets } from './links'
-import { notesWithTag, search, tagIndex } from './search'
+import { DAILY_TASK_DAYS, notesWithTag, recentDailyTasks, search, tagIndex } from './search'
 import { DEFAULT_CONFIG, configFile, loadConfig, saveConfig, withGoogleClient } from './config'
 import type { IndexedNote } from './vault'
 import {
   buildIndex,
+  isoDate,
   createNote,
   ensureVault,
   indexNote,
@@ -452,6 +454,19 @@ function registerHandlers(): void {
   })
 
   ipcMain.handle('calendar:today', (): Promise<TodayEvents> => todayEvents())
+
+  /**
+   * Your own tasks, from your own notes, with no network involved.
+   *
+   * Separate from the events on purpose: Google being unreachable must not
+   * take the rest of the day off the screen. One half can fail while the other
+   * still shows.
+   */
+  ipcMain.handle('vault:today-tasks', (): readonly TodayTask[] => {
+    const now = new Date()
+    const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (DAILY_TASK_DAYS - 1))
+    return recentDailyTasks(noteIndex, isoDate(from), isoDate(now))
+  })
 
   ipcMain.handle('google:disconnect', async (): Promise<GoogleStatus> => {
     await forgetTokens()

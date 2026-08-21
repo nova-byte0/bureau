@@ -950,3 +950,57 @@ body {
   background: var(--rule);
   color: var(--ink);
 }
+
+.today__tasks {
+  margin-top: 2rem;
+}
+
+.today__heading {
+  margin: 0 0 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-quiet);
+}
+
+.today__task {
+  border-bottom: 1px solid var(--rule);
+}
+
+.today__task-open {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  width: 100%;
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  padding: 0.5rem;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.today__task-open:hover {
+  background: var(--rule);
+}
+
+.today__box {
+  flex: none;
+  color: var(--ink-quiet);
+}
+
+.today__task-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Which day it was written down, shown only when that is not today: a task
+   you wrote this morning does not need telling you when you wrote it. */
+.today__when {
+  flex: none;
+  color: var(--ink-quiet);
+  font-size: 0.72rem;
+}

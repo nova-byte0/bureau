@@ -1,4 +1,4 @@
-import type { SearchHit, SearchResult } from '../shared/types'
+import type { SearchHit, SearchResult, TodayTask } from '../shared/types'
 import type { IndexedNote } from './vault'
 
 /**
@@ -156,4 +156,63 @@ export function notesWithTag(index: ReadonlyMap<string, IndexedNote>, tag: strin
   return [...index.values()]
     .filter((note) => note.parsed.tags.some((each) => each.toLowerCase() === wanted))
     .sort((a, b) => a.relativePath.localeCompare(b.relativePath))
+}
+
+/**
+ * How far back Today looks for open tasks.
+ *
+ * A week, because it is the window in which "I meant to do that" is still
+ * true. Every open task in the vault would be honest and useless — hundreds of
+ * lines, most of them from notes you have moved on from — and a task with a
+ * date written into it would mean inventing a syntax to be taught, which is
+ * the trap this project has fallen into three times. The daily note already
+ * says when you wrote something down, so it is what the recency comes from.
+ */
+export const DAILY_TASK_DAYS = 7
+
+/** `daily/YYYY-MM-DD.md` — the one filename convention the app writes itself. */
+const DAILY_NOTE = /^daily\/(\d{4}-\d{2}-\d{2})\.md$/i
+
+export function dailyNoteDate(relativePath: string): string | null {
+  return DAILY_NOTE.exec(relativePath)?.[1] ?? null
+}
+
+/**
+ * Open tasks from the daily notes between two dates, inclusive.
+ *
+ * The bounds are ISO dates rather than a count of days, so the arithmetic
+ * about what "a week ago" means happens once, where a Date is available, and
+ * this stays a comparison of strings that sort correctly.
+ *
+ * Empty tasks are skipped: the daily template itself writes a bare `- [ ] ` to
+ * type into, and it would otherwise appear every day as a blank row.
+ */
+export function recentDailyTasks(
+  notes: ReadonlyMap<string, IndexedNote>,
+  from: string,
+  to: string,
+): readonly TodayTask[] {
+  const found: TodayTask[] = []
+
+  for (const note of notes.values()) {
+    const date = dailyNoteDate(note.relativePath)
+    if (date === null || date < from || date > to) continue
+
+    for (const task of note.parsed.tasks) {
+      if (task.done) continue
+      const text = task.text.trim()
+      if (text === '') continue
+      found.push({
+        text,
+        line: task.line,
+        path: note.path,
+        relativePath: note.relativePath,
+        date,
+      })
+    }
+  }
+
+  // Today first, then backwards. What you wrote down most recently is what you
+  // are most likely to still mean.
+  return found.sort((a, b) => b.date.localeCompare(a.date) || a.line - b.line)
 }

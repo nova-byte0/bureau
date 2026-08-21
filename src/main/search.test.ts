@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { notesWithTag, search, tagIndex } from './search'
+import { dailyNoteDate, notesWithTag, recentDailyTasks, search, tagIndex } from './search'
 import type { IndexedNote } from './vault'
 
 const VAULT = join('C:', 'vault')
@@ -236,5 +236,142 @@ describe('notes carrying a tag', () => {
     const index = indexOf(note('One.md', '', { tags: ['work'] }))
     expect(notesWithTag(index, 'nope')).toEqual([])
     expect(notesWithTag(index, '  ')).toEqual([])
+  })
+})
+
+/** An indexed note with tasks on it, which is what Today reads. */
+function daily(
+  relativePath: string,
+  tasks: readonly { text: string; done: boolean; line: number }[],
+): [string, IndexedNote] {
+  const path = join(VAULT, ...relativePath.split('/'))
+  return [
+    path,
+    {
+      path,
+      relativePath,
+      text: '',
+      parsed: {
+        title: relativePath.replace(/\.md$/, ''),
+        frontmatter: null,
+        headings: [],
+        links: [],
+        tasks,
+        tags: [],
+      },
+    },
+  ]
+}
+
+describe('dailyNoteDate', () => {
+  it('reads the date out of a daily note path', () => {
+    expect(dailyNoteDate('daily/2026-08-21.md')).toBe('2026-08-21')
+  })
+
+  it.each([
+    ['a note that merely mentions the word', 'daily thoughts.md'],
+    ['a note in another folder', 'notes/2026-08-21.md'],
+    ['a note named something else in daily', 'daily/Weekly review.md'],
+    ['a date that is not one', 'daily/2026-8-1.md'],
+    ['a nested one', 'daily/2026/08-21.md'],
+  ])('does not take %s for a daily note', (_label, relativePath) => {
+    expect(dailyNoteDate(relativePath)).toBeNull()
+  })
+})
+
+describe('recentDailyTasks', () => {
+  const index = indexOf(
+    daily('daily/2026-08-21.md', [
+      { text: 'tidy the desk', done: false, line: 5 },
+      { text: 'book the thing', done: true, line: 6 },
+    ]),
+    daily('daily/2026-08-18.md', [{ text: 'water the plants', done: false, line: 4 }]),
+    daily('daily/2026-08-01.md', [{ text: 'something from weeks ago', done: false, line: 3 }]),
+    note('An ordinary note.md', 'has nothing to do with today'),
+  )
+
+  it('takes the open tasks from daily notes inside the window', () => {
+    const tasks = recentDailyTasks(index, '2026-08-15', '2026-08-21')
+    expect(tasks.map((task) => task.text)).toEqual(['tidy the desk', 'water the plants'])
+  })
+
+  it('leaves out anything already ticked', () => {
+    const tasks = recentDailyTasks(index, '2026-08-15', '2026-08-21')
+    expect(tasks.some((task) => task.text === 'book the thing')).toBe(false)
+  })
+
+  it('leaves out days outside the window', () => {
+    const tasks = recentDailyTasks(index, '2026-08-15', '2026-08-21')
+    expect(tasks.some((task) => task.text === 'something from weeks ago')).toBe(false)
+  })
+
+  it('includes both ends of the window', () => {
+    const tasks = recentDailyTasks(index, '2026-08-18', '2026-08-21')
+    expect(tasks).toHaveLength(2)
+  })
+
+  it('ignores tasks in notes that are not daily notes', () => {
+    const withOrdinary = indexOf(
+      daily('daily/2026-08-21.md', [{ text: 'a daily task', done: false, line: 1 }]),
+      [
+        join(VAULT, 'Project.md'),
+        {
+          path: join(VAULT, 'Project.md'),
+          relativePath: 'Project.md',
+          text: '',
+          parsed: {
+            title: 'Project',
+            frontmatter: null,
+            headings: [],
+            links: [],
+            tasks: [{ text: 'a task in an ordinary note', done: false, line: 2 }],
+            tags: [],
+          },
+        },
+      ],
+    )
+    expect(recentDailyTasks(withOrdinary, '2026-08-15', '2026-08-21').map((t) => t.text)).toEqual([
+      'a daily task',
+    ])
+  })
+
+  it('skips the empty task the template writes, so it is not a blank row', () => {
+    const withTemplate = indexOf(
+      daily('daily/2026-08-21.md', [
+        { text: '', done: false, line: 3 },
+        { text: '   ', done: false, line: 4 },
+        { text: 'a real one', done: false, line: 5 },
+      ]),
+    )
+    expect(recentDailyTasks(withTemplate, '2026-08-15', '2026-08-21')).toHaveLength(1)
+  })
+
+  it('puts the most recent day first, and keeps a day in the order it was written', () => {
+    const ordered = indexOf(
+      daily('daily/2026-08-19.md', [{ text: 'older', done: false, line: 1 }]),
+      daily('daily/2026-08-21.md', [
+        { text: 'second line', done: false, line: 9 },
+        { text: 'first line', done: false, line: 4 },
+      ]),
+    )
+    expect(recentDailyTasks(ordered, '2026-08-15', '2026-08-21').map((t) => t.text)).toEqual([
+      'first line',
+      'second line',
+      'older',
+    ])
+  })
+
+  it('says where each task came from, so it can be opened at its line', () => {
+    const [task] = recentDailyTasks(index, '2026-08-21', '2026-08-21')
+    expect(task).toMatchObject({
+      relativePath: 'daily/2026-08-21.md',
+      line: 5,
+      date: '2026-08-21',
+    })
+    expect(task?.path).toBe(join(VAULT, 'daily', '2026-08-21.md'))
+  })
+
+  it('finds nothing in an empty vault rather than failing', () => {
+    expect(recentDailyTasks(indexOf(), '2026-08-15', '2026-08-21')).toEqual([])
   })
 })

@@ -5,6 +5,7 @@ import type {
   GoogleStatus,
   TagCount,
   TodayEvents,
+  TodayTask,
   VaultGraph,
   VaultNote,
 } from '../shared/types'
@@ -92,6 +93,7 @@ export function App(): ReactElement {
   // something other than the note you are reading, so neither sits beside it.
   const [showToday, setShowToday] = useState(false)
   const [today, setToday] = useState<TodayEvents | null>(null)
+  const [todayTasks, setTodayTasks] = useState<readonly TodayTask[]>([])
   const [todayLoading, setTodayLoading] = useState(false)
   // When the day was last looked at. What is past and what is next is worked
   // out from this rather than from the clock, so the screen and the answer
@@ -347,6 +349,10 @@ export function App(): ReactElement {
   const loadToday = useCallback((): void => {
     setTodayLoading(true)
     setTodayAt(new Date())
+    // Your own tasks come from the index and cannot fail, so they are fetched
+    // beside the events rather than after them: Google being down must not
+    // take your own notes off the screen.
+    void window.bureau.getTodayTasks().then(setTodayTasks)
     void window.bureau
       .getToday()
       .then((result) => {
@@ -802,6 +808,7 @@ export function App(): ReactElement {
             <Today
               status={googleStatus}
               today={today}
+              tasks={todayTasks}
               loading={todayLoading}
               now={todayAt}
               onRefresh={loadToday}
@@ -810,6 +817,10 @@ export function App(): ReactElement {
               }}
               onOpenLink={(url) => {
                 window.bureau.openExternal(url)
+              }}
+              onOpenTask={(path, line) => {
+                setShowToday(false)
+                openAt(path, line)
               }}
             />
           ) : showGraph ? (

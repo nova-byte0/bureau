@@ -7,7 +7,7 @@
  * component.
  */
 
-import type { CalendarEvent } from '../shared/types'
+import type { CalendarEvent, TodayTask } from '../shared/types'
 
 /**
  * Where an event sits relative to now.
@@ -82,4 +82,74 @@ export function todaySummary(rows: readonly EventRow[]): string {
   return ahead.length === 1
     ? `One left: ${next.title}, ${next.time}.`
     : `${String(ahead.length)} left, next is ${next.title} at ${next.time}.`
+}
+
+export interface TaskRow {
+  readonly id: string
+  /** The line as written, minus the link brackets. Never empty. */
+  readonly text: string
+  /** "Today", "Yesterday", or the day it was written down. */
+  readonly when: string
+  /** True for anything older than today, which is what carried over. */
+  readonly carried: boolean
+  readonly path: string
+  readonly line: number
+}
+
+/**
+ * A task line as it reads on screen.
+ *
+ * `[[Weekly review]]` becomes Weekly review and `[[a note|the words]]` becomes
+ * the words. The brackets are how you write a link, not something to read, and
+ * the task is one line among several — the note itself is one click away.
+ */
+export function plainTaskText(text: string): string {
+  return text.replace(/\[\[([^\]]+)\]\]/g, (_all, inner: string) => {
+    const pipe = inner.indexOf('|')
+    const shown = pipe === -1 ? inner : inner.slice(pipe + 1)
+    const hash = shown.indexOf('#')
+    return (hash === -1 ? shown : shown.slice(0, hash)).trim()
+  })
+}
+
+/**
+ * The day a task was written down, in the words you would use out loud.
+ *
+ * Parsed from the parts rather than handed to `new Date`, which would read a
+ * bare date as midnight in Greenwich and name the wrong weekday for anyone
+ * west of it.
+ */
+export function taskDayLabel(date: string, today: string): string {
+  if (date === today) return 'Today'
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+  if (match === null) return date
+  const [, year, month, day] = match
+  if (year === undefined || month === undefined || day === undefined) return date
+  const when = new Date(Number(year), Number(month) - 1, Number(day))
+  if (Number.isNaN(when.getTime())) return date
+
+  const yesterday = new Date(when.getFullYear(), when.getMonth(), when.getDate() + 1)
+  const pad = (value: number): string => String(value).padStart(2, '0')
+  const next = `${String(yesterday.getFullYear())}-${pad(yesterday.getMonth() + 1)}-${pad(yesterday.getDate())}`
+  if (next === today) return 'Yesterday'
+
+  return when.toLocaleDateString([], { weekday: 'long' })
+}
+
+export function taskRows(tasks: readonly TodayTask[], today: string): readonly TaskRow[] {
+  return tasks.map((task) => ({
+    id: `${task.path}:${String(task.line)}`,
+    text: plainTaskText(task.text),
+    when: taskDayLabel(task.date, today),
+    carried: task.date !== today,
+    path: task.path,
+    line: task.line,
+  }))
+}
+
+/** Today's date as the index writes it, for comparing against a task's day. */
+export function isoDay(now: Date): string {
+  const pad = (value: number): string => String(value).padStart(2, '0')
+  return `${String(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
