@@ -2,7 +2,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import { decorationsFor } from './live-preview'
+import { decorationsFor, urlAt } from './live-preview'
 
 /**
  * These run without a browser. An EditorState parses markdown perfectly well on
@@ -158,5 +158,36 @@ describe('block decorations', () => {
 
   it('produces nothing at all for an empty document', () => {
     expect(decorationsFor(stateFor(''), 0, 0)).toEqual([])
+  })
+})
+
+describe('urlAt', () => {
+  it('finds the url behind link text', () => {
+    const doc = 'see [the docs](http://example.invalid/page) now'
+    // Position inside "the docs".
+    expect(urlAt(stateFor(doc), 8)).toBe('http://example.invalid/page')
+  })
+
+  it('finds the url when the click lands on the url itself', () => {
+    const doc = 'see [the docs](http://example.invalid/page) now'
+    expect(urlAt(stateFor(doc), 20)).toBe('http://example.invalid/page')
+  })
+
+  it('finds a bare url', () => {
+    const doc = 'go to http://example.invalid/thing today'
+    expect(urlAt(stateFor(doc), 12)).toBe('http://example.invalid/thing')
+  })
+
+  it('strips the angle brackets of an autolink', () => {
+    const doc = 'go to <http://example.invalid/thing> today'
+    expect(urlAt(stateFor(doc), 12)).toBe('http://example.invalid/thing')
+  })
+
+  it('returns null for ordinary prose', () => {
+    expect(urlAt(stateFor('nothing linkable here'), 5)).toBeNull()
+  })
+
+  it('returns null inside a link that has no url', () => {
+    expect(urlAt(stateFor('[just brackets]'), 5)).toBeNull()
   })
 })

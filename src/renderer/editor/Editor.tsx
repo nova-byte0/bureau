@@ -2,7 +2,7 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorState } from '@codemirror/state'
 import { EditorView, drawSelection, keymap } from '@codemirror/view'
-import { livePreview } from './live-preview'
+import { followLinks, livePreview } from './live-preview'
 import { useEffect, useRef } from 'react'
 import type { ReactElement } from 'react'
 
@@ -44,9 +44,11 @@ const bureauTheme = EditorView.theme({
 export function Editor({
   initialText,
   onChange,
+  onOpenLink,
 }: {
   readonly initialText: string
   readonly onChange: (text: string) => void
+  readonly onOpenLink: (url: string) => void
 }): ReactElement {
   const host = useRef<HTMLDivElement | null>(null)
 
@@ -56,10 +58,12 @@ export function Editor({
   // key when a different note is opened.
   const openingText = useRef(initialText)
   const notify = useRef(onChange)
+  const openLink = useRef(onOpenLink)
 
   useEffect(() => {
     notify.current = onChange
-  }, [onChange])
+    openLink.current = onOpenLink
+  }, [onChange, onOpenLink])
 
   useEffect(() => {
     const parent = host.current
@@ -77,6 +81,9 @@ export function Editor({
           // than sitting there as literal text.
           markdown({ base: markdownLanguage }),
           livePreview(),
+          followLinks((url) => {
+            openLink.current(url)
+          }),
           keymap.of([...defaultKeymap, ...historyKeymap]),
           bureauTheme,
           EditorView.updateListener.of((update) => {

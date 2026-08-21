@@ -354,6 +354,14 @@ function registerHandlers(): void {
     },
   )
 
+  // Links leave the app entirely. openExternally already refuses anything that
+  // is not http or https, so a note containing file:// or a custom scheme
+  // cannot use a click to reach the rest of the machine.
+  ipcMain.on('link:open', (_event, url: unknown) => {
+    if (typeof url !== 'string') return
+    void openExternally(url)
+  })
+
   // The window is our own code, but it is still the untrusted side of the
   // bridge. Anything that arrives over IPC gets checked before it is stored.
   ipcMain.handle('config:set-sidebar', (_event, visible: unknown): void => {

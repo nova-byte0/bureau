@@ -38,6 +38,10 @@ const bureau: BureauApi = {
   renameNote: (path: string, title: string): Promise<VaultNote | null> =>
     ipcRenderer.invoke('note:rename', path, title) as Promise<VaultNote | null>,
 
+  openExternal: (url: string): void => {
+    ipcRenderer.send('link:open', url)
+  },
+
   onVaultChanged: (listener: (change: VaultChange) => void): (() => void) => {
     const handler = (_event: IpcRendererEvent, change: unknown): void => {
       listener(change as VaultChange)

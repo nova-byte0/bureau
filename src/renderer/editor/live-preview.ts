@@ -207,3 +207,54 @@ const livePreviewTheme = EditorView.theme({
 export function livePreview(): Extension {
   return [syntaxHighlighting(markdownHighlight), livePreviewPlugin, livePreviewTheme]
 }
+
+/**
+ * The url a click landed on, or null.
+ *
+ * Walks up from the clicked position: a bare url is its own node, a
+ * `[text](url)` link carries the url as a child.
+ */
+export function urlAt(state: EditorState, pos: number): string | null {
+  let node = syntaxTree(state).resolveInner(pos, 1)
+  for (;;) {
+    if (node.name === 'URL' || node.name === 'Autolink') {
+      const raw = state.doc.sliceString(node.from, node.to)
+      // An autolink is written <http://...>; the brackets are not part of it.
+      return raw.startsWith('<') && raw.endsWith('>') ? raw.slice(1, -1) : raw
+    }
+    if (node.name === 'Link') {
+      const url = node.getChild('URL')
+      return url === null ? null : state.doc.sliceString(url.from, url.to)
+    }
+    const parent = node.parent
+    if (parent === null) return null
+    node = parent
+  }
+}
+
+/**
+ * Follow a link on click, unless you were already editing that line.
+ *
+ * Same rule as the rest of live preview: a rendered line behaves like a
+ * document, the line under your cursor behaves like text. So clicking a link
+ * elsewhere opens it, and clicking one on the line you are writing just puts
+ * the cursor where you clicked.
+ */
+export function followLinks(open: (url: string) => void): Extension {
+  return EditorView.domEventHandlers({
+    click: (event, view) => {
+      const pos = view.posAtCoords({ x: event.clientX, y: event.clientY })
+      if (pos === null) return false
+
+      // Read before the click moves the cursor, so this is where you *were*.
+      if (activeLines(view.state).has(view.state.doc.lineAt(pos).number)) return false
+
+      const url = urlAt(view.state, pos)
+      if (url === null) return false
+
+      event.preventDefault()
+      open(url)
+      return true
+    },
+  })
+}

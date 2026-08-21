@@ -535,6 +535,9 @@ export function App(): ReactElement {
               key={`${selected.path}:${String(reloadToken)}`}
               initialText={text}
               onChange={handleChange}
+              onOpenLink={(url) => {
+                window.bureau.openExternal(url)
+              }}
             />
           )}
         </section>
