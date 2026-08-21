@@ -2,6 +2,7 @@ import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/lang
 import type { EditorState, Extension, Range } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view'
 import type { DecorationSet, ViewUpdate } from '@codemirror/view'
+import type { SyntaxNodeRef } from '@lezer/common'
 import { tags } from '@lezer/highlight'
 
 /**
@@ -50,24 +51,44 @@ const HIDDEN_MARKS = new Set([
 
 const HIDE = Decoration.replace({})
 
-/** A `- [ ]` drawn as a box, so a list of tasks reads as one. */
+/** A `- [ ]` drawn as a box you can tick. */
 class CheckboxWidget extends WidgetType {
   readonly done: boolean
+  readonly from: number
+  readonly to: number
 
-  constructor(done: boolean) {
+  constructor(done: boolean, from: number, to: number) {
     super()
     this.done = done
+    this.from = from
+    this.to = to
   }
 
   override eq(other: CheckboxWidget): boolean {
-    return other.done === this.done
+    // Position matters as much as state: a reused widget holding stale
+    // coordinates would tick the wrong line.
+    return other.done === this.done && other.from === this.from && other.to === this.to
   }
 
-  override toDOM(): HTMLElement {
+  override toDOM(view: EditorView): HTMLElement {
     const box = document.createElement('span')
     box.className = this.done ? 'cm-md-task cm-md-task--done' : 'cm-md-task'
     box.textContent = this.done ? '✓' : ''
-    box.setAttribute('aria-hidden', 'true')
+    box.setAttribute('role', 'checkbox')
+    box.setAttribute('aria-checked', this.done ? 'true' : 'false')
+    box.setAttribute('tabindex', '-1')
+
+    const toggle = (event: Event): void => {
+      // On mousedown rather than click, and cancelled, so the cursor never
+      // lands on the line. Landing there would reveal the raw `[ ]` at the
+      // exact moment you wanted to see a tick.
+      event.preventDefault()
+      view.dispatch({
+        changes: { from: this.from, to: this.to, insert: this.done ? '[ ]' : '[x]' },
+      })
+    }
+    box.addEventListener('mousedown', toggle)
+
     return box
   }
 }
@@ -92,7 +113,25 @@ function activeLines(state: EditorState): Set<number> {
 export function decorationsFor(state: EditorState, from: number, to: number): Range<Decoration>[] {
   const found: Range<Decoration>[] = []
   const { doc } = state
-  const active = activeLines(state)
+
+  /** Is the selection inside, or against the edge of, this span? */
+  const touched = (start: number, end: number): boolean =>
+    state.selection.ranges.some((range) => range.from <= end && range.to >= start)
+
+  /**
+   * What has to be touched for a mark to show itself: the element it belongs
+   * to, clipped to its own line.
+   *
+   * Per element rather than per line, because editing one word of a paragraph
+   * should not un-render every other bold word in it. Clipped to the line so a
+   * multi-line blockquote reveals only the `>` you are actually working on.
+   */
+  const revealScope = (node: SyntaxNodeRef): { start: number; end: number } => {
+    const line = doc.lineAt(node.from)
+    const parent = node.node.parent
+    if (parent === null) return { start: node.from, end: node.to }
+    return { start: Math.max(parent.from, line.from), end: Math.min(parent.to, line.to) }
+  }
 
   const decorateLines = (from: number, to: number, className: string): void => {
     const first = doc.lineAt(from).number
@@ -107,8 +146,6 @@ export function decorationsFor(state: EditorState, from: number, to: number): Ra
     from,
     to,
     enter: (node) => {
-      const onActiveLine = active.has(doc.lineAt(node.from).number)
-
       if (node.name === 'Blockquote') {
         decorateLines(node.from, node.to, 'cm-md-quote')
         return
@@ -122,15 +159,20 @@ export function decorationsFor(state: EditorState, from: number, to: number): Ra
         return
       }
       if (node.name === 'TaskMarker') {
-        if (onActiveLine) return
+        const scope = revealScope(node)
+        if (touched(scope.start, scope.end)) return
         const done = doc.sliceString(node.from, node.to).toLowerCase().includes('x')
         found.push(
-          Decoration.replace({ widget: new CheckboxWidget(done) }).range(node.from, node.to),
+          Decoration.replace({ widget: new CheckboxWidget(done, node.from, node.to) }).range(
+            node.from,
+            node.to,
+          ),
         )
         return
       }
       if (HIDDEN_MARKS.has(node.name)) {
-        if (onActiveLine) return
+        const scope = revealScope(node)
+        if (touched(scope.start, scope.end)) return
         let end = node.to
         // The space after `##` is part of the syntax, not the heading.
         if (node.name === 'HeaderMark' && doc.sliceString(end, end + 1) === ' ') end += 1
@@ -187,6 +229,7 @@ const livePreviewTheme = EditorView.theme({
     padding: '0.1em 0.3em',
   },
   '.cm-md-task': {
+    cursor: 'pointer',
     display: 'inline-block',
     width: '1em',
     height: '1em',

@@ -59,8 +59,27 @@ describe('hiding syntax off the cursor line', () => {
     expect(replaced(doc, doc.length).map((range) => range.text)).toEqual(['**', '**'])
   })
 
-  it('reveals emphasis markers again when the cursor lands on the line', () => {
-    expect(replaced('some **bold** text\n\nelsewhere', 3)).toEqual([])
+  it('reveals emphasis markers when the cursor is inside them', () => {
+    // Cursor within the word "bold" itself.
+    expect(replaced('some **bold** text\n\nelsewhere', 9)).toEqual([])
+  })
+
+  it('keeps them hidden when the cursor is elsewhere on the same line', () => {
+    // The whole point of revealing per element rather than per line: editing
+    // one word must not un-render every other bold word beside it.
+    const doc = 'some **bold** text\n\nelsewhere'
+    expect(replaced(doc, 2).map((range) => range.text)).toEqual(['**', '**'])
+  })
+
+  it('reveals only the emphasis being edited, not its neighbours', () => {
+    const doc = '**one** and **two**\n\nelsewhere'
+    // Cursor inside "two"; the markers around "one" stay hidden.
+    expect(replaced(doc, 15).map((range) => range.text)).toEqual(['**', '**'])
+  })
+
+  it('hides emphasis inside a list item', () => {
+    const doc = '- **bold** works fine\n\nelsewhere'
+    expect(replaced(doc, doc.length).map((range) => range.text)).toEqual(['**', '**'])
   })
 
   it('hides inline code backticks', () => {
@@ -89,7 +108,7 @@ describe('hiding syntax off the cursor line', () => {
     expect(replaced(doc, doc.length)).toEqual([])
   })
 
-  it('treats every line the selection spans as being edited', () => {
+  it('reveals everything a wide selection covers', () => {
     const doc = '# One\n\n## Two'
     const state = EditorState.create({
       doc,
@@ -189,5 +208,31 @@ describe('urlAt', () => {
 
   it('returns null inside a link that has no url', () => {
     expect(urlAt(stateFor('[just brackets]'), 5)).toBeNull()
+  })
+})
+
+describe('the checkbox widget', () => {
+  it('carries the position it must edit when ticked', () => {
+    const doc = '- [ ] call the bank\n\nelsewhere'
+    const state = stateFor(doc, doc.length)
+    const widget = decorationsFor(state, 0, doc.length).find(
+      (range) => range.value.spec.widget !== undefined,
+    )
+    // Exactly the "[ ]", not the bullet before it.
+    expect(widget?.value.spec.widget).toMatchObject({ done: false, from: 2, to: 5 })
+    expect(doc.slice(2, 5)).toBe('[ ]')
+  })
+
+  it('points at the right task when there are several', () => {
+    const doc = ['- [ ] first', '- [x] second', '', 'elsewhere'].join('\n')
+    const state = stateFor(doc, doc.length)
+    const widgets = decorationsFor(state, 0, doc.length)
+      .filter((range) => range.value.spec.widget !== undefined)
+      .map((range) => range.value.spec.widget as { done: boolean; from: number; to: number })
+
+    expect(widgets).toHaveLength(2)
+    for (const widget of widgets) {
+      expect(doc.slice(widget.from, widget.to)).toBe(widget.done ? '[x]' : '[ ]')
+    }
   })
 })
