@@ -1261,16 +1261,33 @@ body {
  * A thread waiting on a reply. The same card as everything else in the middle
  * of the app, laid out as who / what, because "who is this from" is the first
  * question and "what about" is the second.
+ *
+ * The whole card is the button that opens it. A row you can read but not click
+ * is a row you try to click anyway.
  */
 .mail {
   display: flex;
   align-items: baseline;
   gap: 1rem;
+  width: 100%;
   padding: 0.7rem 0.75rem;
   margin-bottom: 0.35rem;
   background: var(--card);
   border: 1px solid var(--rule);
+  border-radius: 0;
   box-shadow: var(--shadow);
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.mail:hover {
+  border-color: var(--accent);
+}
+
+.mail:hover .mail__subject {
+  color: var(--ink-bright);
 }
 
 .mail--unread {
@@ -1328,4 +1345,158 @@ body {
   flex: none;
   color: var(--ink-quiet);
   font-size: 0.72rem;
+}
+
+/* ---- reading one thread -------------------------------------------------- */
+
+/* Back to the list, quiet enough not to compete with the subject under it. */
+.thread__back {
+  padding: 0;
+  margin-bottom: 0.3rem;
+  font-size: 0.75rem;
+}
+
+.thread__back:hover {
+  color: var(--accent);
+}
+
+.thread {
+  margin-bottom: 0.35rem;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  box-shadow: var(--shadow);
+}
+
+/* The one you are reading, on the crimson spine that means live. */
+.thread--open {
+  border-left: 3px solid var(--active);
+}
+
+.thread--open .thread__head,
+.thread--open .thread__body {
+  padding-left: calc(0.75rem - 3px);
+}
+
+.thread__head {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.6rem 0.75rem;
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+.thread__head:hover .thread__from {
+  color: var(--accent);
+}
+
+.thread__from {
+  flex: none;
+  width: 10rem;
+  font-size: 0.9rem;
+  color: var(--ink-bright);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The address when it is open, the first line of it when it is not: either
+   way, one line that says whether this is the message you came for. */
+.thread__address,
+.thread__preview {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-quiet);
+  font-size: 0.78rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.thread__when {
+  flex: none;
+  color: var(--ink-quiet);
+  font-size: 0.72rem;
+}
+
+.thread__body {
+  padding: 0 0.75rem 0.85rem;
+  border-top: 1px solid var(--rule);
+}
+
+/*
+ * Somebody else's words, as they wrote them. The line breaks are theirs, and
+ * a reading view that reflows a signature into a paragraph is lying about what
+ * arrived. Set in a column rather than across the window: a line you lose your
+ * place in is the reason mail is tiring to read.
+ */
+.thread__text {
+  margin: 0.85rem 0 0;
+  max-width: 68ch;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  font-size: 0.92rem;
+}
+
+/* What Bureau did to the message, said plainly and out of the way. */
+.thread__aside {
+  margin: 0.85rem 0 0;
+  color: var(--ink-quiet);
+  font-size: 0.78rem;
+}
+
+.thread__files {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.85rem 0 0;
+  padding: 0;
+}
+
+/* Named, never fetched. Dashed, like every other border in this app that
+   marks something Bureau is telling you about rather than offering to do. */
+.thread__file {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  padding: 0.15rem 0.5rem;
+  border: 1px dashed var(--rule);
+  font-size: 0.75rem;
+  color: var(--ink-quiet);
+}
+
+.thread__file-name {
+  color: var(--ink);
+}
+
+.thread__file-size {
+  font-size: 0.7rem;
+}
+
+.thread__reveal {
+  margin-top: 0.85rem;
+  padding: 0;
+  font-size: 0.75rem;
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* The thread quoted back at you, once you have asked for it: further back in
+   the room than the message that quoted it. */
+.thread__quoted {
+  margin: 0.85rem 0 0;
+  max-width: 68ch;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--rule);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  color: var(--ink-quiet);
+  font-size: 0.85rem;
 }

@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import type { MailThread } from '../shared/types'
-import { arrivedLabel, mailRows, mailSummary } from './mail-rows'
+import type { MailThread, ThreadMessage } from '../shared/types'
+import {
+  arrivedLabel,
+  fileSize,
+  gmailLink,
+  mailRows,
+  mailSummary,
+  stampLabel,
+  threadRows,
+  threadSummary,
+} from './mail-rows'
 
 /** Local times, so the tests mean the same thing wherever they run. */
 function at(day: number, hour = 9, minute = 0): Date {
@@ -102,5 +111,153 @@ describe('mailSummary', () => {
 
   it('counts the rest', () => {
     expect(mailSummary(rowsOf(3))).toBe('3 threads are waiting on a reply.')
+  })
+})
+
+/* ---- reading one thread -------------------------------------------------- */
+
+function message(partial: Partial<ThreadMessage> & { readonly id: string }): ThreadMessage {
+  return {
+    from: 'Someone Else',
+    fromAddress: 'them@example.com',
+    to: ['you@example.com'],
+    at: at(21, 9, 14).toISOString(),
+    body: 'Are we still on for Tuesday?',
+    quoted: null,
+    converted: false,
+    attachments: [],
+    truncated: false,
+    fromMe: false,
+    ...partial,
+  }
+}
+
+describe('fileSize', () => {
+  it.each([
+    [864, '864 bytes'],
+    [40_960, '40 KB'],
+    [1_500_000, '1.4 MB'],
+    [52_428_800, '50 MB'],
+  ])('reads %i as %s', (bytes, expected) => {
+    expect(fileSize(bytes)).toBe(expected)
+  })
+
+  it.each([
+    ['a size Gmail did not give', 0],
+    ['a nonsense one', Number.NaN],
+  ])('says nothing about %s rather than guessing', (_label, bytes) => {
+    expect(fileSize(bytes)).toBe('')
+  })
+})
+
+describe('stampLabel', () => {
+  const now = at(21, 16, 30)
+
+  it('gives just the clock for something said today', () => {
+    expect(stampLabel(at(21, 9, 14).toISOString(), now)).toBe(
+      arrivedLabel(at(21, 9, 14).toISOString(), now),
+    )
+  })
+
+  it('gives the day and the clock for anything older, unlike the list', () => {
+    const stamp = stampLabel(at(20, 17, 40).toISOString(), now)
+    expect(stamp).toContain('Yesterday')
+    expect(stamp).toMatch(/40/)
+  })
+
+  it('says nothing about a date it cannot read', () => {
+    expect(stampLabel('not a date', now)).toBe('')
+  })
+})
+
+describe('threadRows', () => {
+  const now = at(21, 16, 30)
+
+  it('opens the last message and closes the rest', () => {
+    const rows = threadRows([message({ id: 'a' }), message({ id: 'b' }), message({ id: 'c' })], now)
+    expect(rows.map((row) => row.open)).toEqual([false, false, true])
+  })
+
+  it('opens the only message of a thread of one', () => {
+    expect(threadRows([message({ id: 'a' })], now)[0]?.open).toBe(true)
+  })
+
+  it('names you as You, so a thread reads as a conversation', () => {
+    const rows = threadRows([message({ id: 'a', from: 'You Yourself', fromMe: true })], now)
+    expect(rows[0]?.from).toBe('You')
+  })
+
+  it('takes the first line with anything on it as the preview', () => {
+    const rows = threadRows(
+      [message({ id: 'a', body: '\n\n  Tuesday works.\nAnd so does Wednesday.' })],
+      now,
+    )
+    expect(rows[0]?.preview).toBe('Tuesday works.')
+  })
+
+  it('cuts a long first line rather than letting it push the row apart', () => {
+    const rows = threadRows([message({ id: 'a', body: 'x'.repeat(400) })], now)
+    expect(rows[0]?.preview.endsWith('…')).toBe(true)
+    expect(rows[0]?.preview.length).toBeLessThan(140)
+  })
+
+  it('previews nothing for a message with no text', () => {
+    expect(threadRows([message({ id: 'a', body: '' })], now)[0]?.preview).toBe('')
+  })
+
+  it('sizes the attachments it carries through', () => {
+    const rows = threadRows(
+      [
+        message({
+          id: 'a',
+          attachments: [
+            { name: 'budget.xlsx', mimeType: 'application/vnd.ms-excel', bytes: 40_960 },
+          ],
+        }),
+      ],
+      now,
+    )
+    expect(rows[0]?.attachments).toEqual([{ name: 'budget.xlsx', size: '40 KB' }])
+  })
+
+  it('reads an empty thread as no rows rather than failing', () => {
+    expect(threadRows([], now)).toEqual([])
+  })
+})
+
+describe('threadSummary', () => {
+  const now = at(21, 16, 30)
+
+  it('counts one message without making a number of it', () => {
+    const rows = threadRows([message({ id: 'a', from: 'Jane Doe' })], now)
+    expect(threadSummary(rows)).toBe('One message · Jane Doe')
+  })
+
+  it('names everyone who has spoken, once each', () => {
+    const rows = threadRows(
+      [
+        message({ id: 'a', from: 'Jane Doe' }),
+        message({ id: 'b', from: 'You', fromMe: true }),
+        message({ id: 'c', from: 'Jane Doe' }),
+      ],
+      now,
+    )
+    expect(threadSummary(rows)).toBe('3 messages · Jane Doe, You')
+  })
+
+  it('says so rather than reporting zero of something', () => {
+    expect(threadSummary([])).toBe('There is nothing in this thread.')
+  })
+})
+
+describe('gmailLink', () => {
+  it('names the account, so it opens the right mailbox', () => {
+    expect(gmailLink('t1', 'you@example.com')).toBe(
+      'https://mail.google.com/mail/?authuser=you%40example.com#all/t1',
+    )
+  })
+
+  it('leaves the account out when there is not one to name', () => {
+    expect(gmailLink('t1', '')).toBe('https://mail.google.com/mail/#all/t1')
   })
 })

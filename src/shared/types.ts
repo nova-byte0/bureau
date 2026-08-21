@@ -268,6 +268,71 @@ export type MailInbox =
   | { readonly state: 'error'; readonly message: string }
 
 /**
+ * A file that came with a message. Named, and nothing more.
+ *
+ * Bureau lists what is attached, because "there is a spreadsheet on this" is
+ * often the whole triage decision. It does not fetch it: downloading would be
+ * the first thing this app ever wrote to disk from the network, and that is a
+ * decision of its own rather than a rider on reading.
+ */
+export interface MailAttachment {
+  readonly name: string
+  readonly mimeType: string
+  /** As Gmail reports it. Zero when it did not say. */
+  readonly bytes: number
+}
+
+/**
+ * One message of a thread, as text.
+ *
+ * Text, always. A message that arrived as HTML is flattened before it reaches
+ * this side, because the window renders no raw HTML — not for a note, and not
+ * for mail either. The side effect is worth having on its own: remote images,
+ * and the tracking pixels among them, are never fetched, because nothing is
+ * left that could fetch them.
+ */
+export interface ThreadMessage {
+  readonly id: string
+  /** The sender's name, or their address when they did not give one. */
+  readonly from: string
+  readonly fromAddress: string
+  readonly to: readonly string[]
+  /** An ISO instant: when this message arrived. */
+  readonly at: string
+  /** Plain text, with the thread it quotes back cut off the bottom. */
+  readonly body: string
+  /** What was cut, so it can still be asked for. Null when there was none. */
+  readonly quoted: string | null
+  /** True when this arrived as HTML and Bureau flattened it. */
+  readonly converted: boolean
+  readonly attachments: readonly MailAttachment[]
+  /** True when the body was longer than Bureau shows and was cut short. */
+  readonly truncated: boolean
+  /** True when you wrote it: a thread you are reading has your words in it too. */
+  readonly fromMe: boolean
+}
+
+/** A thread with its messages in it, oldest first. */
+export interface ReadThread {
+  readonly id: string
+  /** The subject it started with. Never empty. */
+  readonly subject: string
+  readonly messages: readonly ThreadMessage[]
+}
+
+/**
+ * One thread opened for reading, or why it could not be.
+ *
+ * The same three states as the inbox, for the same reasons: consent that was
+ * never given is not a failure, and nothing is cached, so a thread that cannot
+ * be fetched says so rather than showing what it said an hour ago.
+ */
+export type MailConversation =
+  | { readonly state: 'thread'; readonly thread: ReadThread }
+  | { readonly state: 'unauthorised' }
+  | { readonly state: 'error'; readonly message: string }
+
+/**
  * Exactly the messages the window may send to the main process.
  *
  * This list is the whole attack surface. Note what is missing: there is no
@@ -340,6 +405,13 @@ export interface BureauApi {
    * held nowhere, like the events.
    */
   readonly getMail: () => Promise<MailInbox>
+  /**
+   * One thread, with the text of its messages. Fetched when you ask for it,
+   * held nowhere. Reading a thread here does not mark it read at Google: the
+   * scope is read-only, and an app that quietly changed your mailbox while
+   * claiming otherwise would be worth less than no app.
+   */
+  readonly openThread: (threadId: string) => Promise<MailConversation>
   /**
    * Open tasks from the last week of daily notes. From the index, so this
    * works with no network and no account: your own text always shows.

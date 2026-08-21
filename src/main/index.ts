@@ -8,6 +8,7 @@ import type {
   AppConfig,
   CalendarEvent,
   GoogleStatus,
+  MailConversation,
   MailInbox,
   SearchResult,
   TodayEvents,
@@ -19,7 +20,7 @@ import type {
   VaultSnapshot,
 } from '../shared/types'
 import type { GoogleTokens } from './google'
-import { fetchWaiting } from './gmail'
+import { fetchThread, fetchWaiting } from './gmail'
 import {
   MAIL_SCOPE,
   authorize,
@@ -511,6 +512,30 @@ async function waitingMail(): Promise<MailInbox> {
 }
 
 /**
+ * One thread, opened for reading.
+ *
+ * The same consent check as the list and for the same reason: a token issued
+ * before mail existed is a perfectly good token for the calendar, and being
+ * told to reconnect is a better answer than a 403.
+ */
+async function readMailThread(threadId: string): Promise<MailConversation> {
+  if (googleTokens !== null && !hasScope(googleTokens, MAIL_SCOPE)) {
+    return { state: 'unauthorised' }
+  }
+  try {
+    const access = await liveAccessToken()
+    if ('problem' in access) return { state: 'error', message: access.problem }
+    const email = googleTokens?.email ?? ''
+    return { state: 'thread', thread: await fetchThread(access.token, threadId, email) }
+  } catch (error) {
+    return {
+      state: 'error',
+      message: error instanceof Error ? error.message : 'Could not reach Google.',
+    }
+  }
+}
+
+/**
  * An event as the window sent it back, checked before anything is done with it.
  *
  * Main does not keep the events it fetched — nothing is cached — so the window
@@ -621,6 +646,13 @@ function registerHandlers(): void {
   ipcMain.handle('calendar:today', (): Promise<TodayEvents> => todayEvents())
 
   ipcMain.handle('mail:waiting', (): Promise<MailInbox> => waitingMail())
+
+  ipcMain.handle('mail:thread', (_event, threadId: unknown): Promise<MailConversation> => {
+    if (typeof threadId !== 'string') {
+      return Promise.resolve({ state: 'error', message: 'No thread was asked for.' })
+    }
+    return readMailThread(threadId)
+  })
 
   /**
    * Your own tasks, from your own notes, with no network involved.

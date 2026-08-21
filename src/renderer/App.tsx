@@ -3,7 +3,9 @@ import type { ReactElement } from 'react'
 import type {
   AppConfig,
   GoogleStatus,
+  MailConversation,
   MailInbox,
+  MailThread,
   TagCount,
   TodayEvents,
   TodayTask,
@@ -112,6 +114,11 @@ export function App(): ReactElement {
   const [mail, setMail] = useState<MailInbox | null>(null)
   const [mailLoading, setMailLoading] = useState(false)
   const [mailAt, setMailAt] = useState(() => new Date())
+  // The row you clicked, held separately from what came back: the header can
+  // then say which thread is opening while the messages are still on the way.
+  const [readingThread, setReadingThread] = useState<MailThread | null>(null)
+  const [conversation, setConversation] = useState<MailConversation | null>(null)
+  const [threadLoading, setThreadLoading] = useState(false)
   const [graph, setGraph] = useState<VaultGraph>({ nodes: [], edges: [] })
 
   // What has been typed but not yet written, and the timer that will write it.
@@ -385,13 +392,27 @@ export function App(): ReactElement {
   }, [])
 
   /**
-   * Both of these take over the main area, so opening one closes the other.
+   * Stop reading a thread, and forget it.
+   *
+   * Nothing is cached anywhere, so closing one really does drop it: coming
+   * back asks Google again and gets the thread as it is now rather than as it
+   * was when you last looked at it.
+   */
+  const closeThread = useCallback((): void => {
+    setReadingThread(null)
+    setConversation(null)
+    setThreadLoading(false)
+  }, [])
+
+  /**
+   * All three take over the main area, so opening one closes the others.
    *
    * The fetch hangs off the click rather than off an effect watching the flag:
    * an effect would fire a render to start a render, and it would also refetch
    * on anything else that happened to change while the view was open.
    */
   const toggleTodayView = useCallback((): void => {
+    closeThread()
     if (showToday) {
       setShowToday(false)
       return
@@ -400,9 +421,10 @@ export function App(): ReactElement {
     setShowMail(false)
     setShowToday(true)
     loadToday()
-  }, [showToday, loadToday])
+  }, [showToday, loadToday, closeThread])
 
   const toggleGraphView = useCallback((): void => {
+    closeThread()
     if (showGraph) {
       setShowGraph(false)
       return
@@ -410,7 +432,7 @@ export function App(): ReactElement {
     setShowToday(false)
     setShowMail(false)
     setShowGraph(true)
-  }, [showGraph])
+  }, [showGraph, closeThread])
 
   const loadMail = useCallback((): void => {
     setMailLoading(true)
@@ -428,7 +450,20 @@ export function App(): ReactElement {
       })
   }, [])
 
+  const openThread = useCallback((thread: MailThread): void => {
+    setReadingThread(thread)
+    setConversation(null)
+    setThreadLoading(true)
+    void window.bureau
+      .openThread(thread.id)
+      .then(setConversation)
+      .finally(() => {
+        setThreadLoading(false)
+      })
+  }, [])
+
   const toggleMailView = useCallback((): void => {
+    closeThread()
     if (showMail) {
       setShowMail(false)
       return
@@ -437,7 +472,7 @@ export function App(): ReactElement {
     setShowGraph(false)
     setShowMail(true)
     loadMail()
-  }, [showMail, loadMail])
+  }, [showMail, loadMail, closeThread])
 
   const google = useMemo(
     () => describeGoogleAccount(googleStatus, connecting),
@@ -932,9 +967,17 @@ export function App(): ReactElement {
                   inbox={mail}
                   loading={mailLoading}
                   now={mailAt}
+                  reading={readingThread}
+                  conversation={conversation}
+                  threadLoading={threadLoading}
                   onRefresh={loadMail}
                   onConnect={() => {
                     onGoogle('connect')
+                  }}
+                  onOpenThread={openThread}
+                  onCloseThread={closeThread}
+                  onOpenLink={(url) => {
+                    window.bureau.openExternal(url)
                   }}
                 />
               ) : showToday ? (

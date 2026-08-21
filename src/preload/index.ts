@@ -5,6 +5,7 @@ import type {
   BureauApi,
   CalendarEvent,
   GoogleStatus,
+  MailConversation,
   MailInbox,
   TodayEvents,
   TodayTask,
@@ -94,6 +95,9 @@ const bureau: BureauApi = {
     ipcRenderer.invoke('calendar:today') as Promise<TodayEvents>,
 
   getMail: (): Promise<MailInbox> => ipcRenderer.invoke('mail:waiting') as Promise<MailInbox>,
+
+  openThread: (threadId: string): Promise<MailConversation> =>
+    ipcRenderer.invoke('mail:thread', threadId) as Promise<MailConversation>,
 
   getTodayTasks: (): Promise<readonly TodayTask[]> =>
     ipcRenderer.invoke('vault:today-tasks') as Promise<readonly TodayTask[]>,
