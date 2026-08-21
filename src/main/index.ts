@@ -352,4 +352,22 @@ app.on('before-quit', (event) => {
   })()
 })
 
-void app.whenReady().then(start)
+/**
+ * One Bureau at a time.
+ *
+ * Two instances would watch the same vault, hold editors on the same note, and
+ * write the same config file over each other. With atomic writes and a rule
+ * that the file on disk wins, a second copy is the one thing that could make
+ * the app fight itself. A second launch focuses the window that already exists.
+ */
+if (app.requestSingleInstanceLock()) {
+  app.on('second-instance', () => {
+    if (mainWindow === null || mainWindow.isDestroyed()) return
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.focus()
+  })
+
+  void app.whenReady().then(start)
+} else {
+  app.quit()
+}
