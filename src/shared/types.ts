@@ -235,6 +235,39 @@ export type TodayEvents =
   | { readonly state: 'error'; readonly message: string }
 
 /**
+ * A mail thread, reduced to the row it becomes.
+ *
+ * Nothing here is a copy of your mail. It is a subject, a name, one line of
+ * snippet and a time — enough to decide whether to deal with something, which
+ * is what triage is. Bodies stay at Google until you ask for one.
+ */
+export interface MailThread {
+  readonly id: string
+  /** Never empty: a message with no subject still says so. */
+  readonly subject: string
+  /** The sender's name, or their address when they did not give one. */
+  readonly from: string
+  readonly fromAddress: string
+  readonly snippet: string
+  /** An ISO instant: when the last message arrived. */
+  readonly at: string
+  readonly unread: boolean
+  readonly messageCount: number
+}
+
+/**
+ * What is waiting on a reply, or why that could not be found out.
+ *
+ * `unauthorised` is its own state rather than an error, because it is not a
+ * failure: the account is connected and working, and consent for mail simply
+ * has not been given yet. It wants a button, not an apology.
+ */
+export type MailInbox =
+  | { readonly state: 'threads'; readonly threads: readonly MailThread[] }
+  | { readonly state: 'unauthorised' }
+  | { readonly state: 'error'; readonly message: string }
+
+/**
  * Exactly the messages the window may send to the main process.
  *
  * This list is the whole attack surface. Note what is missing: there is no
@@ -302,6 +335,11 @@ export interface BureauApi {
    * nowhere: this is a view of somebody else's data, not a copy of it.
    */
   readonly getToday: () => Promise<TodayEvents>
+  /**
+   * The mail threads waiting on a reply from you. Fetched when asked for and
+   * held nowhere, like the events.
+   */
+  readonly getMail: () => Promise<MailInbox>
   /**
    * Open tasks from the last week of daily notes. From the index, so this
    * works with no network and no account: your own text always shows.

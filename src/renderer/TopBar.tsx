@@ -52,8 +52,10 @@ function HamburgerIcon(): ReactElement {
  */
 export interface ViewToggles {
   readonly today: boolean
+  readonly mail: boolean
   readonly graph: boolean
   readonly onToday: () => void
+  readonly onMail: () => void
   readonly onGraph: () => void
 }
 
@@ -165,6 +167,15 @@ export function TopBar({
             onClick={views.onToday}
           >
             Today
+          </button>
+          <button
+            type="button"
+            className={views.mail ? 'tool tool--on' : 'tool'}
+            aria-pressed={views.mail}
+            title="Mail (Ctrl M)"
+            onClick={views.onMail}
+          >
+            Mail
           </button>
           <button
             type="button"

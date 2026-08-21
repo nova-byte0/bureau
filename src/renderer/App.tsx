@@ -3,6 +3,7 @@ import type { ReactElement } from 'react'
 import type {
   AppConfig,
   GoogleStatus,
+  MailInbox,
   TagCount,
   TodayEvents,
   TodayTask,
@@ -13,6 +14,7 @@ import type { Command, OverlayItem } from './commands'
 import { hotkeyMatches, overlayItemsFor } from './commands'
 import type { GoogleActionKind } from './google-account'
 import { describeGoogleAccount } from './google-account'
+import { Mail } from './Mail'
 import { Today } from './Today'
 import type { EditorView } from '@codemirror/view'
 import { Editor, jumpToLine } from './editor/Editor'
@@ -106,6 +108,10 @@ export function App(): ReactElement {
   // out from this rather than from the clock, so the screen and the answer
   // always agree — and pressing Refresh is what moves it on.
   const [todayAt, setTodayAt] = useState(() => new Date())
+  const [showMail, setShowMail] = useState(false)
+  const [mail, setMail] = useState<MailInbox | null>(null)
+  const [mailLoading, setMailLoading] = useState(false)
+  const [mailAt, setMailAt] = useState(() => new Date())
   const [graph, setGraph] = useState<VaultGraph>({ nodes: [], edges: [] })
 
   // What has been typed but not yet written, and the timer that will write it.
@@ -391,6 +397,7 @@ export function App(): ReactElement {
       return
     }
     setShowGraph(false)
+    setShowMail(false)
     setShowToday(true)
     loadToday()
   }, [showToday, loadToday])
@@ -401,8 +408,36 @@ export function App(): ReactElement {
       return
     }
     setShowToday(false)
+    setShowMail(false)
     setShowGraph(true)
   }, [showGraph])
+
+  const loadMail = useCallback((): void => {
+    setMailLoading(true)
+    setMailAt(new Date())
+    void window.bureau
+      .getMail()
+      .then((found) => {
+        setMail(found)
+        // A fetch is how a dead connection is discovered, so the sidebar is
+        // asked again rather than left naming an account that cannot read.
+        if (found.state === 'error') void window.bureau.getGoogleStatus().then(setGoogleStatus)
+      })
+      .finally(() => {
+        setMailLoading(false)
+      })
+  }, [])
+
+  const toggleMailView = useCallback((): void => {
+    if (showMail) {
+      setShowMail(false)
+      return
+    }
+    setShowToday(false)
+    setShowGraph(false)
+    setShowMail(true)
+    loadMail()
+  }, [showMail, loadMail])
 
   const google = useMemo(
     () => describeGoogleAccount(googleStatus, connecting),
@@ -463,6 +498,12 @@ export function App(): ReactElement {
         label: 'Today — what is on',
         hotkey: { key: 't', ctrl: true },
         run: toggleTodayView,
+      },
+      {
+        id: 'mail.open',
+        label: 'Mail — what is waiting on you',
+        hotkey: { key: 'm', ctrl: true },
+        run: toggleMailView,
       },
       {
         id: 'graph.toggle',
@@ -542,6 +583,7 @@ export function App(): ReactElement {
       openToday,
       toggleTodayView,
       toggleGraphView,
+      toggleMailView,
       toggleSidebar,
       toggleBacklinks,
       google,
@@ -857,8 +899,10 @@ export function App(): ReactElement {
             onToggleSidebar={toggleSidebar}
             views={{
               today: showToday,
+              mail: showMail,
               graph: showGraph,
               onToday: toggleTodayView,
+              onMail: toggleMailView,
               onGraph: toggleGraphView,
             }}
             saveState={saveState}
@@ -882,7 +926,18 @@ export function App(): ReactElement {
 
           <div className="content__row">
             <section className="main">
-              {showToday ? (
+              {showMail ? (
+                <Mail
+                  status={googleStatus}
+                  inbox={mail}
+                  loading={mailLoading}
+                  now={mailAt}
+                  onRefresh={loadMail}
+                  onConnect={() => {
+                    onGoogle('connect')
+                  }}
+                />
+              ) : showToday ? (
                 <Today
                   status={googleStatus}
                   today={today}

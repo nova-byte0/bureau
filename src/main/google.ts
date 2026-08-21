@@ -30,10 +30,17 @@ const USERINFO_ENDPOINT = 'https://www.googleapis.com/oauth2/v3/userinfo'
  * The email scope exists so the app can say *which* account is connected: a
  * connection you cannot see is the same mistake as a hotkey with no button.
  */
-const SCOPES = [
-  'https://www.googleapis.com/auth/calendar.readonly',
-  'https://www.googleapis.com/auth/userinfo.email',
-]
+export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'
+
+/**
+ * Reading mail is a *restricted* scope, a tier above the calendar's sensitive
+ * one. Nothing changes while the OAuth app is in Testing; publishing it later
+ * would need a paid annual security assessment that the calendar alone would
+ * not. That is a decision recorded in PLAN, not an accident.
+ */
+export const MAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly'
+
+const SCOPES = [CALENDAR_SCOPE, MAIL_SCOPE, 'https://www.googleapis.com/auth/userinfo.email']
 
 /** How long to leave the loopback listener open before giving up. */
 const CONSENT_TIMEOUT_MS = 3 * 60 * 1000
@@ -60,6 +67,24 @@ export interface GoogleTokens {
   /** Epoch milliseconds. Read when something needs a live access token. */
   readonly expiresAt: number
   readonly email: string
+  /**
+   * What consent actually granted, which is not the same as what was asked
+   * for: a token issued before mail was ever requested is still a perfectly
+   * good token for the calendar. Knowing the difference is what lets the app
+   * say "reconnect to read mail" instead of making a call it knows will fail.
+   */
+  readonly scopes: readonly string[]
+}
+
+/** Was this permission actually granted? */
+export function hasScope(tokens: GoogleTokens, scope: string): boolean {
+  return tokens.scopes.includes(scope)
+}
+
+/** The `scope` field of a token response: space separated, or absent. */
+function scopesFrom(value: unknown): readonly string[] {
+  const scope = stringField(value, 'scope')
+  return scope === null ? [] : scope.split(' ').filter((each) => each !== '')
 }
 
 /** A random string safe to put in a URL, used for both verifier and state. */
@@ -168,7 +193,13 @@ export function tokensFrom(value: unknown, email: string, now: number): GoogleTo
   if (accessToken === null || refreshToken === null) return null
 
   const lifetime = numberField(value, 'expires_in') ?? 0
-  return { accessToken, refreshToken, expiresAt: now + lifetime * 1000, email }
+  return {
+    accessToken,
+    refreshToken,
+    expiresAt: now + lifetime * 1000,
+    email,
+    scopes: scopesFrom(value),
+  }
 }
 
 export function serializeTokens(tokens: GoogleTokens): string {
@@ -192,7 +223,18 @@ export function parseTokens(text: string): GoogleTokens | null {
     return null
   }
 
-  return { accessToken, refreshToken, expiresAt, email }
+  // Absent rather than required: a token stored before scopes were recorded is
+  // still a working token, and throwing it away would sign you out for a
+  // bookkeeping change.
+  const stored: unknown =
+    typeof value === 'object' && value !== null
+      ? (value as Record<string, unknown>)['scopes']
+      : null
+  const scopes = Array.isArray(stored)
+    ? (stored as readonly unknown[]).filter((each): each is string => typeof each === 'string')
+    : []
+
+  return { accessToken, refreshToken, expiresAt, email, scopes }
 }
 
 /** What the browser tab says once it has done its job. */
@@ -359,11 +401,14 @@ export function tokensAfterRefresh(
   const accessToken = stringField(response, 'access_token')
   if (accessToken === null) return null
   const lifetime = numberField(response, 'expires_in') ?? 0
+  const granted = scopesFrom(response)
   return {
     accessToken,
     refreshToken: stringField(response, 'refresh_token') ?? previous.refreshToken,
     expiresAt: now + lifetime * 1000,
     email: previous.email,
+    // A refresh does not re-ask for anything, so silence means unchanged.
+    scopes: granted.length > 0 ? granted : previous.scopes,
   }
 }
 

@@ -1254,3 +1254,78 @@ body {
   border-style: solid;
   color: var(--accent);
 }
+
+/* ---- mail ---------------------------------------------------------------- */
+
+/*
+ * A thread waiting on a reply. The same card as everything else in the middle
+ * of the app, laid out as who / what, because "who is this from" is the first
+ * question and "what about" is the second.
+ */
+.mail {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.7rem 0.75rem;
+  margin-bottom: 0.35rem;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  box-shadow: var(--shadow);
+}
+
+.mail--unread {
+  border-left: 3px solid var(--active);
+  padding-left: 0.55rem;
+}
+
+.mail__who {
+  flex: none;
+  width: 10rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.mail__from {
+  font-size: 0.9rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mail--unread .mail__from {
+  color: var(--ink-bright);
+}
+
+.mail__when {
+  color: var(--ink-quiet);
+  font-size: 0.72rem;
+}
+
+.mail__what {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.mail__subject {
+  font-size: 0.95rem;
+}
+
+/* One line of it, and no more: this is a list to decide from, not to read. */
+.mail__snippet {
+  color: var(--ink-quiet);
+  font-size: 0.78rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mail__replies {
+  flex: none;
+  color: var(--ink-quiet);
+  font-size: 0.72rem;
+}

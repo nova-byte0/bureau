@@ -8,6 +8,7 @@ import type {
   AppConfig,
   CalendarEvent,
   GoogleStatus,
+  MailInbox,
   SearchResult,
   TodayEvents,
   TodayTask,
@@ -18,10 +19,13 @@ import type {
   VaultSnapshot,
 } from '../shared/types'
 import type { GoogleTokens } from './google'
+import { fetchWaiting } from './gmail'
 import {
+  MAIL_SCOPE,
   authorize,
   dayWindow,
   fetchEvents,
+  hasScope,
   needsRefresh,
   parseTokens,
   refreshTokens,
@@ -442,29 +446,62 @@ async function connectGoogle(): Promise<GoogleStatus> {
  * of somebody else's data, and the failure mode stays "shows nothing" rather
  * than "shows something that stopped being true on Tuesday".
  */
-async function todayEvents(): Promise<TodayEvents> {
+/**
+ * A live access token, or the reason there is not one.
+ *
+ * Two features want this now, and the seven-day expiry has to be handled the
+ * same way for both: when the refresh token itself is dead, forgetting it is
+ * the honest state, because the window should offer a Connect button rather
+ * than name an account that cannot fetch anything.
+ */
+async function liveAccessToken(): Promise<{ token: string } | { problem: string }> {
   const clientId = currentConfig?.googleClientId ?? null
-  if (clientId === null) return { state: 'error', message: 'No Google client id yet.' }
-  if (googleTokens === null) return { state: 'error', message: 'No Google account is connected.' }
+  if (clientId === null) return { problem: 'No Google client id yet.' }
+  if (googleTokens === null) return { problem: 'No Google account is connected.' }
+  if (!needsRefresh(googleTokens, Date.now())) return { token: googleTokens.accessToken }
 
   const client = { clientId, clientSecret: currentConfig?.googleClientSecret ?? null }
-  try {
-    if (needsRefresh(googleTokens, Date.now())) {
-      const outcome = await refreshTokens(client, googleTokens)
-      if ('expired' in outcome) {
-        // The refresh token itself is dead — seven days, in Testing status.
-        // Forgetting it is the honest state: the window will show a Connect
-        // button rather than an account that cannot fetch anything.
-        await forgetTokens()
-        googleError = 'Google needs you to sign in again.'
-        return { state: 'error', message: googleError }
-      }
-      googleTokens = outcome.tokens
-      await storeTokens(outcome.tokens)
-    }
+  const outcome = await refreshTokens(client, googleTokens)
+  if ('expired' in outcome) {
+    await forgetTokens()
+    googleError = 'Google needs you to sign in again.'
+    return { problem: googleError }
+  }
+  googleTokens = outcome.tokens
+  await storeTokens(outcome.tokens)
+  return { token: outcome.tokens.accessToken }
+}
 
-    const events = await fetchEvents(googleTokens.accessToken, dayWindow(new Date()))
+async function todayEvents(): Promise<TodayEvents> {
+  try {
+    const access = await liveAccessToken()
+    if ('problem' in access) return { state: 'error', message: access.problem }
+    const events = await fetchEvents(access.token, dayWindow(new Date()))
     return { state: 'events', events }
+  } catch (error) {
+    return {
+      state: 'error',
+      message: error instanceof Error ? error.message : 'Could not reach Google.',
+    }
+  }
+}
+
+/**
+ * The mail waiting on a reply. Read-only, fetched now, kept nowhere.
+ *
+ * Consent for mail is checked before the call rather than after it fails: a
+ * token issued before this feature existed is a perfectly good token for the
+ * calendar, and telling you to reconnect is a better answer than a 403.
+ */
+async function waitingMail(): Promise<MailInbox> {
+  if (googleTokens !== null && !hasScope(googleTokens, MAIL_SCOPE)) {
+    return { state: 'unauthorised' }
+  }
+  try {
+    const access = await liveAccessToken()
+    if ('problem' in access) return { state: 'error', message: access.problem }
+    const email = googleTokens?.email ?? ''
+    return { state: 'threads', threads: await fetchWaiting(access.token, email) }
   } catch (error) {
     return {
       state: 'error',
@@ -582,6 +619,8 @@ function registerHandlers(): void {
   })
 
   ipcMain.handle('calendar:today', (): Promise<TodayEvents> => todayEvents())
+
+  ipcMain.handle('mail:waiting', (): Promise<MailInbox> => waitingMail())
 
   /**
    * Your own tasks, from your own notes, with no network involved.

@@ -1,8 +1,11 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import {
+  CALENDAR_SCOPE,
+  MAIL_SCOPE,
   authorizeUrl,
   dayWindow,
+  hasScope,
   describeAuthError,
   emailFrom,
   needsRefresh,
@@ -74,8 +77,11 @@ describe('authorizeUrl', () => {
     expect(url.searchParams.get('prompt')).toBe('consent')
   })
 
-  it('asks to read the calendar and nothing that could write to it', () => {
+  it('asks to read the calendar and the mail, and nothing that could write to either', () => {
     const scopes = (url.searchParams.get('scope') ?? '').split(' ')
+    expect(scopes).toContain(MAIL_SCOPE)
+    expect(scopes.some((scope) => scope.endsWith('/auth/gmail.modify'))).toBe(false)
+    expect(scopes.some((scope) => scope.endsWith('/auth/gmail.send'))).toBe(false)
     expect(scopes).toContain('https://www.googleapis.com/auth/calendar.readonly')
     expect(scopes).toContain('https://www.googleapis.com/auth/userinfo.email')
     expect(scopes.some((scope) => scope.endsWith('/auth/calendar'))).toBe(false)
@@ -170,7 +176,19 @@ describe('tokensFrom', () => {
       refreshToken: 'a-refresh-token',
       expiresAt: 1_000 + 3_599_000,
       email: 'someone@example.com',
+      scopes: [],
     })
+  })
+
+  it('records what consent actually granted', () => {
+    const granted = { ...response, scope: `${CALENDAR_SCOPE} ${MAIL_SCOPE}` }
+    const tokens = tokensFrom(granted, 'someone@example.com', 0)
+    expect(tokens?.scopes).toEqual([CALENDAR_SCOPE, MAIL_SCOPE])
+    expect(hasScope(tokens!, MAIL_SCOPE)).toBe(true)
+  })
+
+  it('grants nothing when Google says nothing', () => {
+    expect(tokensFrom(response, 'someone@example.com', 0)?.scopes).toEqual([])
   })
 
   it('refuses a response with no refresh token, rather than storing an hour', () => {
@@ -201,10 +219,22 @@ describe('token storage', () => {
     refreshToken: 'a-refresh-token',
     expiresAt: 1_700_000_000_000,
     email: 'someone@example.com',
+    scopes: ['https://www.googleapis.com/auth/calendar.readonly'],
   }
 
   it('survives a round trip', () => {
     expect(parseTokens(serializeTokens(tokens))).toEqual(tokens)
+  })
+
+  it('reads a token stored before scopes were recorded as granting nothing', () => {
+    const old = '{"accessToken":"a","refreshToken":"r","email":"e","expiresAt":1}'
+    expect(parseTokens(old)?.scopes).toEqual([])
+    expect(parseTokens(old)?.accessToken).toBe('a')
+  })
+
+  it('ignores anything in the scope list that is not a scope', () => {
+    const odd = `{"accessToken":"a","refreshToken":"r","email":"e","expiresAt":1,"scopes":["${CALENDAR_SCOPE}",7,null]}`
+    expect(parseTokens(odd)?.scopes).toEqual([CALENDAR_SCOPE])
   })
 
   it.each([
@@ -229,6 +259,7 @@ describe('needsRefresh', () => {
     refreshToken: 'a-refresh-token',
     expiresAt: 10_000_000,
     email: 'someone@example.com',
+    scopes: [],
   }
 
   it('is false while there is time left', () => {
@@ -250,6 +281,7 @@ describe('tokensAfterRefresh', () => {
     refreshToken: 'a-refresh-token',
     expiresAt: 1_000,
     email: 'someone@example.com',
+    scopes: ['https://www.googleapis.com/auth/calendar.readonly'],
   }
 
   it('keeps the refresh token, which a refresh response does not repeat', () => {
@@ -262,6 +294,16 @@ describe('tokensAfterRefresh', () => {
   it('keeps the email, which a refresh response never carries', () => {
     const after = tokensAfterRefresh(previous, { access_token: 'a-new-one' }, 0)
     expect(after?.email).toBe('someone@example.com')
+  })
+
+  it('keeps the scopes, since a refresh asks for nothing new', () => {
+    const after = tokensAfterRefresh(previous, { access_token: 'a-new-one' }, 0)
+    expect(after?.scopes).toEqual(previous.scopes)
+  })
+
+  it('takes the scopes when a refresh does mention them', () => {
+    const after = tokensAfterRefresh(previous, { access_token: 'a', scope: MAIL_SCOPE }, 0)
+    expect(after?.scopes).toEqual([MAIL_SCOPE])
   })
 
   it('takes a replacement refresh token when Google does send one', () => {
