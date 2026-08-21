@@ -1,0 +1,149 @@
+import type { ReactElement } from 'react'
+import type { VaultNote } from '../shared/types'
+import type { FormatAction } from './editor/format'
+
+/** Whether what you have typed is on disk yet. */
+export type SaveState = 'clean' | 'pending' | 'failed'
+
+/** Renaming is a small state machine, so it travels as one thing. */
+export interface RenameControls {
+  readonly active: boolean
+  readonly draft: string
+  readonly failed: boolean
+  readonly onStart: () => void
+  readonly onChange: (value: string) => void
+  readonly onCommit: () => void
+  readonly onCancel: () => void
+}
+
+const FORMAT_BUTTONS: readonly {
+  readonly action: FormatAction
+  readonly label: string
+  readonly glyph: string
+}[] = [
+  { action: 'heading', label: 'Heading', glyph: 'H' },
+  { action: 'bold', label: 'Bold', glyph: 'B' },
+  { action: 'italic', label: 'Italic', glyph: 'I' },
+  { action: 'code', label: 'Code', glyph: '</>' },
+  { action: 'bullet', label: 'Bullet list', glyph: '•' },
+  { action: 'task', label: 'Task', glyph: '☑' },
+]
+
+function HamburgerIcon(): ReactElement {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+      <path
+        d="M2 4h12M2 8h12M2 12h12"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
+/**
+ * The app bar: the sidebar toggle, the formatting you would otherwise have to
+ * have memorised, the note's name, and whether it is saved.
+ *
+ * Presentation only. Every button reaches something the App decided.
+ */
+export function TopBar({
+  note,
+  sidebarVisible,
+  onToggleSidebar,
+  rename,
+  saveState,
+  onFormat,
+}: {
+  readonly note: VaultNote | null
+  readonly sidebarVisible: boolean
+  readonly onToggleSidebar: () => void
+  readonly rename: RenameControls
+  readonly saveState: SaveState
+  readonly onFormat: (action: FormatAction) => void
+}): ReactElement {
+  return (
+    <header className="bar">
+      <button
+        type="button"
+        className="icon-button"
+        onClick={onToggleSidebar}
+        aria-expanded={sidebarVisible}
+        aria-controls="notes-sidebar"
+        aria-label={sidebarVisible ? 'Hide notes' : 'Show notes'}
+      >
+        <HamburgerIcon />
+      </button>
+
+      {note !== null && (
+        <span className="bar__tools">
+          {FORMAT_BUTTONS.map((button) => (
+            <button
+              key={button.action}
+              type="button"
+              className="tool"
+              aria-label={button.label}
+              title={button.label}
+              onMouseDown={(event) => {
+                // Keep focus in the editor, so the selection the button is
+                // about to act on is still there when it acts.
+                event.preventDefault()
+              }}
+              onClick={() => {
+                onFormat(button.action)
+              }}
+            >
+              {button.glyph}
+            </button>
+          ))}
+        </span>
+      )}
+
+      {note !== null && rename.active ? (
+        <input
+          className={rename.failed ? 'bar__rename bar__rename--failed' : 'bar__rename'}
+          value={rename.draft}
+          autoFocus
+          spellCheck={false}
+          aria-label="Note name"
+          aria-invalid={rename.failed}
+          onChange={(event) => {
+            rename.onChange(event.target.value)
+          }}
+          onBlur={rename.onCancel}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              rename.onCommit()
+            } else if (event.key === 'Escape') {
+              event.preventDefault()
+              rename.onCancel()
+            }
+          }}
+        />
+      ) : (
+        <button
+          type="button"
+          className="bar__title"
+          disabled={note === null}
+          title={note === null ? undefined : 'Double-click to rename'}
+          onDoubleClick={rename.onStart}
+          onContextMenu={(event) => {
+            event.preventDefault()
+            rename.onStart()
+          }}
+        >
+          {note?.title ?? 'Bureau'}
+        </button>
+      )}
+
+      <span className="bar__right">
+        {note !== null && saveState === 'pending' && <span className="bar__save">Saving…</span>}
+        {note !== null && saveState === 'clean' && <span className="bar__save">Saved</span>}
+        {saveState === 'failed' && <span className="bar__save bar__save--failed">Not saved</span>}
+      </span>
+    </header>
+  )
+}

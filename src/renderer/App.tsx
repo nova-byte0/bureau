@@ -5,14 +5,16 @@ import type { Command } from './commands'
 import { formatHotkey, hotkeyMatches } from './commands'
 import type { EditorView } from '@codemirror/view'
 import { Editor } from './editor/Editor'
-import type { FormatAction } from './editor/format'
 import { applyFormat } from './editor/format'
 import type { WikiLinkContext } from './editor/wikilink'
+import { FirstRun } from './FirstRun'
+import { NoteList } from './NoteList'
+import type { SaveState } from './TopBar'
+import { TopBar } from './TopBar'
 import { Backlinks } from './panels/Backlinks'
 import { Overlay } from './overlays/Overlay'
 import type { OverlayItem } from './overlays/Overlay'
 
-type SaveState = 'clean' | 'pending' | 'failed'
 type OpenOverlay = 'palette' | 'switcher' | null
 
 function commandItems(commands: readonly Command[]): OverlayItem[] {
@@ -22,19 +24,6 @@ function commandItems(commands: readonly Command[]): OverlayItem[] {
     hint: command.hotkey === undefined ? undefined : formatHotkey(command.hotkey),
   }))
 }
-
-const FORMAT_BUTTONS: readonly {
-  readonly action: FormatAction
-  readonly label: string
-  readonly glyph: string
-}[] = [
-  { action: 'heading', label: 'Heading', glyph: 'H' },
-  { action: 'bold', label: 'Bold', glyph: 'B' },
-  { action: 'italic', label: 'Italic', glyph: 'I' },
-  { action: 'code', label: 'Code', glyph: '</>' },
-  { action: 'bullet', label: 'Bullet list', glyph: '•' },
-  { action: 'task', label: 'Task', glyph: '☑' },
-]
 
 /** The filename without folder or extension — what a rename actually edits. */
 function fileStem(relativePath: string): string {
@@ -51,97 +40,6 @@ function noteItems(notes: readonly VaultNote[]): OverlayItem[] {
 }
 
 const SAVE_DEBOUNCE_MS = 500
-
-function HamburgerIcon(): ReactElement {
-  return (
-    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
-      <path
-        d="M2 4h12M2 8h12M2 12h12"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      />
-    </svg>
-  )
-}
-
-/**
- * First run. A suggestion with one button, not an empty picker — capture
- * everything cannot begin with a filesystem decision.
- */
-function FirstRun({
-  suggested,
-  onAccept,
-  onChoose,
-}: {
-  readonly suggested: string | null
-  readonly onAccept: () => void
-  readonly onChoose: () => void
-}): ReactElement {
-  return (
-    <main className="shell">
-      <h1 className="wordmark">Bureau</h1>
-      <p className="tagline">You dump; it organises.</p>
-      <div className="first-run">
-        <p className="first-run__lead">Your notes will be markdown files in a folder you own.</p>
-        <p className="first-run__path">
-          <code>{suggested ?? '…'}</code>
-        </p>
-        <div className="first-run__actions">
-          <button
-            type="button"
-            className="button button--primary"
-            onClick={onAccept}
-            disabled={suggested === null}
-          >
-            Use this folder
-          </button>
-          <button type="button" className="button" onClick={onChoose}>
-            Choose another…
-          </button>
-        </div>
-      </div>
-    </main>
-  )
-}
-
-function NoteList({
-  notes,
-  selected,
-  onSelect,
-}: {
-  readonly notes: readonly VaultNote[]
-  readonly selected: VaultNote | null
-  readonly onSelect: (note: VaultNote) => void
-}): ReactElement {
-  if (notes.length === 0) return <p className="sidebar__empty">No notes yet</p>
-
-  return (
-    <ul className="note-list">
-      {notes.map((note) => {
-        const slash = note.relativePath.lastIndexOf('/')
-        return (
-          <li key={note.path}>
-            <button
-              type="button"
-              className={note.path === selected?.path ? 'note note--selected' : 'note'}
-              onClick={() => {
-                onSelect(note)
-              }}
-              title={note.relativePath}
-            >
-              <span className="note__title">{note.title}</span>
-              {slash > 0 && (
-                <span className="note__folder">{note.relativePath.slice(0, slash)}</span>
-              )}
-            </button>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
 
 export function App(): ReactElement {
   const [config, setConfig] = useState<AppConfig | null>(null)
@@ -549,87 +447,28 @@ export function App(): ReactElement {
 
   return (
     <div className="app">
-      <header className="bar">
-        <button
-          type="button"
-          className="icon-button"
-          onClick={toggleSidebar}
-          aria-expanded={sidebarVisible}
-          aria-controls="notes-sidebar"
-          aria-label={sidebarVisible ? 'Hide notes' : 'Show notes'}
-        >
-          <HamburgerIcon />
-        </button>
-        {selected !== null && (
-          <span className="bar__tools">
-            {FORMAT_BUTTONS.map((button) => (
-              <button
-                key={button.action}
-                type="button"
-                className="tool"
-                aria-label={button.label}
-                title={button.label}
-                onMouseDown={(event) => {
-                  // Keep focus in the editor, so the selection the button is
-                  // about to act on is still there when it acts.
-                  event.preventDefault()
-                }}
-                onClick={() => {
-                  const view = editorView.current
-                  if (view !== null) applyFormat(view, button.action)
-                }}
-              >
-                {button.glyph}
-              </button>
-            ))}
-          </span>
-        )}
-        {selected !== null && renaming ? (
-          <input
-            className={renameFailed ? 'bar__rename bar__rename--failed' : 'bar__rename'}
-            value={draftName}
-            autoFocus
-            spellCheck={false}
-            aria-label="Note name"
-            aria-invalid={renameFailed}
-            onChange={(event) => {
-              setDraftName(event.target.value)
-              setRenameFailed(false)
-            }}
-            onBlur={cancelRename}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault()
-                commitRename()
-              } else if (event.key === 'Escape') {
-                event.preventDefault()
-                cancelRename()
-              }
-            }}
-          />
-        ) : (
-          <button
-            type="button"
-            className="bar__title"
-            disabled={selected === null}
-            title={selected === null ? undefined : 'Double-click to rename'}
-            onDoubleClick={startRename}
-            onContextMenu={(event) => {
-              event.preventDefault()
-              startRename()
-            }}
-          >
-            {selected?.title ?? 'Bureau'}
-          </button>
-        )}
-        <span className="bar__right">
-          {selected !== null && saveState === 'pending' && (
-            <span className="bar__save">Saving…</span>
-          )}
-          {selected !== null && saveState === 'clean' && <span className="bar__save">Saved</span>}
-          {saveState === 'failed' && <span className="bar__save bar__save--failed">Not saved</span>}
-        </span>
-      </header>
+      <TopBar
+        note={selected}
+        sidebarVisible={sidebarVisible}
+        onToggleSidebar={toggleSidebar}
+        saveState={saveState}
+        onFormat={(action) => {
+          const view = editorView.current
+          if (view !== null) applyFormat(view, action)
+        }}
+        rename={{
+          active: renaming,
+          draft: draftName,
+          failed: renameFailed,
+          onStart: startRename,
+          onChange: (value) => {
+            setDraftName(value)
+            setRenameFailed(false)
+          },
+          onCommit: commitRename,
+          onCancel: cancelRename,
+        }}
+      />
 
       <div className="body">
         {sidebarVisible && (
