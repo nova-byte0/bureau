@@ -15,8 +15,14 @@
   --kraft: #e5ddcf;
 
   --ground: var(--charcoal);
-  /* A shade off the ground, for the surfaces that sit on top of it. */
+  /* A shade off the ground, for the cards that sit on top of it. */
   --card: #332d27;
+  /*
+   * The cubby: the recess a card sits in, not the card. Kraft plays this part
+   * on paper; at night it is the ground sunk further back, because a slot is
+   * darker than what stands in it whichever way round the theme is.
+   */
+  --slot: #241f1b;
   --ink: var(--linen);
   --ink-quiet: #a2988a;
   --rule: #453d35;
@@ -24,9 +30,14 @@
      paper, and against a dark ground it goes muddy. */
   --accent: var(--ochre);
   --alarm: #c9553c;
-  /* Micro-shadows: enough to lift a surface, never enough to notice. */
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-lifted: 0 6px 18px rgba(0, 0, 0, 0.45);
+  /*
+   * Micro-shadows: enough to lift a surface, never enough to notice.
+   * Cast in charcoal rather than black — the palette has no black in it, and
+   * a black shadow on a warm ground reads as a hole rather than a card.
+   */
+  --shade: 15, 13, 11;
+  --shadow: 0 1px 2px rgba(var(--shade), 0.45);
+  --shadow-lifted: 0 6px 18px rgba(var(--shade), 0.55);
 
   color-scheme: dark light;
   font-family: ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
@@ -38,13 +49,15 @@
   :root {
     --ground: var(--linen);
     --card: #fffdf9;
+    --slot: var(--kraft);
     --ink: var(--charcoal);
     --ink-quiet: #6e6357;
-    --rule: var(--kraft);
+    --rule: #d8cebb;
     --accent: var(--terracotta);
     --alarm: var(--terracotta);
-    --shadow: 0 1px 2px rgba(43, 38, 33, 0.1);
-    --shadow-lifted: 0 8px 24px rgba(43, 38, 33, 0.14);
+    --shade: 43, 38, 33;
+    --shadow: 0 1px 2px rgba(var(--shade), 0.1);
+    --shadow-lifted: 0 8px 24px rgba(var(--shade), 0.16);
   }
 }
 
@@ -318,6 +331,7 @@ body {
 .sidebar {
   width: 260px;
   flex: none;
+  background: var(--slot);
   border-right: 1px solid var(--rule);
   display: flex;
   flex-direction: column;
@@ -405,12 +419,21 @@ body {
   padding: 0;
 }
 
+/*
+ * An index card in a pigeonhole. Flat until you reach for it: forty of these
+ * each carrying their own shadow would be a pile, not a filing system, so the
+ * lift arrives on hover and on the one that is open.
+ */
 .note {
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
   width: 100%;
   text-align: left;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-left: 3px solid transparent;
+  margin-bottom: 0.25rem;
   font: inherit;
   font-size: 0.85rem;
   padding: 0.3rem 0.5rem;
@@ -422,11 +445,18 @@ body {
 }
 
 .note:hover {
-  background: var(--rule);
+  border-color: var(--ink-quiet);
+  box-shadow: var(--shadow);
 }
 
 .note--selected {
-  background: var(--rule);
+  background: var(--card);
+  border-left-color: var(--accent);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+}
+
+.note--selected .note__title {
   color: var(--accent);
 }
 
@@ -584,7 +614,9 @@ body {
 
 /* ---- side panels -------------------------------------------------------- */
 
+/* The right-hand column is a cubby too, and matches the left. */
 .panel {
+  background: var(--slot);
   width: 220px;
   flex: none;
   border-left: 1px solid var(--rule);
@@ -676,6 +708,9 @@ body {
 }
 
 .result {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  margin-bottom: 0.35rem;
   margin-bottom: 0.6rem;
 }
 
@@ -751,6 +786,9 @@ body {
 }
 
 .tag {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  margin-bottom: 0.25rem;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -768,7 +806,8 @@ body {
 }
 
 .tag:hover {
-  background: var(--rule);
+  border-color: var(--ink-quiet);
+  box-shadow: var(--shadow);
 }
 
 .tag__name {
