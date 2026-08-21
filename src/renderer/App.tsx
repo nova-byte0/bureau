@@ -426,6 +426,9 @@ export function App(): ReactElement {
       <div className="body">
         {sidebarVisible && (
           <nav id="notes-sidebar" className="sidebar" aria-label="Notes">
+            <button type="button" className="new-note" onClick={newNote} title="New note (Ctrl N)">
+              <span aria-hidden="true">+</span> New note
+            </button>
             <div className="sidebar__scroll">
               <NoteList notes={notes} selected={selected} onSelect={selectNote} />
             </div>

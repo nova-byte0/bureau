@@ -230,6 +230,29 @@ body {
   gap: 0.25rem;
 }
 
+.new-note {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  width: 100%;
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  padding: 0.4rem 0.5rem;
+  margin-bottom: 0.35rem;
+  border: 1px dashed var(--rule);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-quiet);
+  cursor: pointer;
+}
+
+.new-note:hover {
+  border-style: solid;
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
 .sidebar__scroll {
   flex: 1;
   overflow-y: auto;
