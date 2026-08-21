@@ -733,35 +733,6 @@ export function App(): ReactElement {
 
   return (
     <div className="app">
-      <TopBar
-        note={selected}
-        sidebarVisible={sidebarVisible}
-        onToggleSidebar={toggleSidebar}
-        views={{
-          today: showToday,
-          graph: showGraph,
-          onToday: toggleTodayView,
-          onGraph: toggleGraphView,
-        }}
-        saveState={saveState}
-        onFormat={(action) => {
-          const view = editorView.current
-          if (view !== null) applyFormat(view, action)
-        }}
-        rename={{
-          active: renaming,
-          draft: draftName,
-          failed: renameFailed,
-          onStart: startRename,
-          onChange: (value) => {
-            setDraftName(value)
-            setRenameFailed(false)
-          },
-          onCommit: commitRename,
-          onCancel: cancelRename,
-        }}
-      />
-
       <div className="body">
         {sidebarVisible && (
           <Sidebar
@@ -826,73 +797,106 @@ export function App(): ReactElement {
           </Sidebar>
         )}
 
-        <section className="main">
-          {showToday ? (
-            <Today
-              status={googleStatus}
-              today={today}
-              tasks={todayTasks}
-              eventNotes={eventNotes}
-              loading={todayLoading}
-              now={todayAt}
-              onRefresh={loadToday}
-              onConnect={() => {
-                onGoogle('connect')
-              }}
-              onOpenLink={(url) => {
-                window.bureau.openExternal(url)
-              }}
-              onOpenTask={(path, line) => {
-                setShowToday(false)
-                openAt(path, line)
-              }}
-              onOpenEventNote={(event) => {
-                void window.bureau.openEventNote(event).then((note) => {
-                  if (note === null) return
-                  setShowToday(false)
-                  setText(null)
-                  setSelected(note)
-                })
-              }}
-            />
-          ) : showGraph ? (
-            <Graph
-              graph={graph}
-              selected={selected?.path ?? null}
-              onOpen={(path) => {
-                const note = notes.find((entry) => entry.path === path)
-                if (note === undefined) return
-                setShowGraph(false)
-                selectNote(note)
-              }}
-            />
-          ) : selected === null ? (
-            <p className="status">
-              {notes.length === 0
-                ? 'This vault is empty. Nothing has been written here yet.'
-                : 'Select a note.'}
-            </p>
-          ) : text === null ? (
-            <p className="status">Opening…</p>
-          ) : (
-            <Editor
-              key={`${selected.path}:${String(reloadToken)}:${String(startLine ?? 0)}`}
-              initialText={text}
-              onChange={handleChange}
-              onOpenLink={(url) => {
-                window.bureau.openExternal(url)
-              }}
-              viewRef={editorView}
-              wiki={wiki}
-              startLine={startLine}
-              editedAt={editedAt}
-            />
-          )}
-        </section>
+        <div className="content">
+          <TopBar
+            note={selected}
+            sidebarVisible={sidebarVisible}
+            onToggleSidebar={toggleSidebar}
+            views={{
+              today: showToday,
+              graph: showGraph,
+              onToday: toggleTodayView,
+              onGraph: toggleGraphView,
+            }}
+            saveState={saveState}
+            onFormat={(action) => {
+              const view = editorView.current
+              if (view !== null) applyFormat(view, action)
+            }}
+            rename={{
+              active: renaming,
+              draft: draftName,
+              failed: renameFailed,
+              onStart: startRename,
+              onChange: (value) => {
+                setDraftName(value)
+                setRenameFailed(false)
+              },
+              onCommit: commitRename,
+              onCancel: cancelRename,
+            }}
+          />
 
-        {config.backlinksVisible && selected !== null && (
-          <Backlinks notes={backlinks} onSelect={selectNote} />
-        )}
+          <div className="content__row">
+            <section className="main">
+              {showToday ? (
+                <Today
+                  status={googleStatus}
+                  today={today}
+                  tasks={todayTasks}
+                  eventNotes={eventNotes}
+                  loading={todayLoading}
+                  now={todayAt}
+                  onRefresh={loadToday}
+                  onConnect={() => {
+                    onGoogle('connect')
+                  }}
+                  onOpenLink={(url) => {
+                    window.bureau.openExternal(url)
+                  }}
+                  onOpenTask={(path, line) => {
+                    setShowToday(false)
+                    openAt(path, line)
+                  }}
+                  onOpenEventNote={(event) => {
+                    void window.bureau.openEventNote(event).then((note) => {
+                      if (note === null) return
+                      setShowToday(false)
+                      setText(null)
+                      setSelected(note)
+                    })
+                  }}
+                />
+              ) : showGraph ? (
+                <Graph
+                  graph={graph}
+                  selected={selected?.path ?? null}
+                  onOpen={(path) => {
+                    const note = notes.find((entry) => entry.path === path)
+                    if (note === undefined) return
+                    setShowGraph(false)
+                    selectNote(note)
+                  }}
+                />
+              ) : selected === null ? (
+                <p className="status">
+                  {notes.length === 0
+                    ? 'This vault is empty. Nothing has been written here yet.'
+                    : 'Select a note.'}
+                </p>
+              ) : text === null ? (
+                <p className="status">Opening…</p>
+              ) : (
+                <Editor
+                  key={`${selected.path}:${String(reloadToken)}:${String(startLine ?? 0)}`}
+                  initialText={text}
+                  onChange={handleChange}
+                  onOpenLink={(url) => {
+                    window.bureau.openExternal(url)
+                  }}
+                  viewRef={editorView}
+                  wiki={wiki}
+                  startLine={startLine}
+                  editedAt={editedAt}
+                />
+              )}
+            </section>
+
+            {config.backlinksVisible && selected !== null && (
+              <Backlinks notes={backlinks} onSelect={selectNote} />
+            )}
+          </div>
+        </div>
       </div>
 
       {overlay !== null && (

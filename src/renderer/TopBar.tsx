@@ -1,6 +1,5 @@
 import type { ReactElement } from 'react'
 import type { VaultNote } from '../shared/types'
-import icon from '../../resources/bureau-icon.svg'
 import type { FormatAction } from './editor/format'
 
 /** Whether what you have typed is on disk yet. */
@@ -83,8 +82,6 @@ export function TopBar({
 }): ReactElement {
   return (
     <header className="bar">
-      <img className="bar__mark" src={icon} alt="Bureau" />
-
       <button
         type="button"
         className="icon-button"

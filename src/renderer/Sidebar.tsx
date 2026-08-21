@@ -1,5 +1,6 @@
 import type { ReactElement, ReactNode } from 'react'
 import type { GoogleAccountView, GoogleActionKind } from './google-account'
+import icon from '../../resources/bureau-icon.svg'
 
 /**
  * The left column, and what it is currently showing.
@@ -38,6 +39,15 @@ export function Sidebar({
 }): ReactElement {
   return (
     <nav id="notes-sidebar" className="sidebar" aria-label="Notes">
+      {/*
+        The window has no title bar, so this is the top-left corner of it: the
+        mark, and somewhere to pick the window up by.
+      */}
+      <div className="sidebar__top">
+        <img className="sidebar__mark" src={icon} alt="" />
+        <span className="sidebar__name">Bureau</span>
+      </div>
+
       <button type="button" className="new-note" onClick={onNewNote} title="New note (Ctrl N)">
         <span aria-hidden="true">+</span> New note
       </button>

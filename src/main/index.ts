@@ -172,8 +172,8 @@ function rememberBounds(window: BrowserWindow): void {
  * loaded. styles.css says so next to the tokens they mirror.
  */
 const CHROME = {
-  /** --slot */
-  bar: '#251c18',
+  /** --ground: the buttons sit over the top of the canvas, not over the wood. */
+  bar: '#1c1815',
   /** --ink */
   symbol: '#e8dfd2',
   /** --ground, so opening the app does not flash a different dark. */

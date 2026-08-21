@@ -21,11 +21,11 @@
   --mahogany: #4a2f26;
   --crimson: #8a2e1e;
 
-  /* The desk: darker than the charcoal the palette structures things with. */
+  /* The desk: darker than the charcoal the palette structures things with.
+     Repeated in main/index.ts, which paints the window buttons before a line
+     of this has loaded. Change both. */
   --ground: #1c1815;
-  /* The cubbies either side, in the wood the desk is made of.
-     Repeated in main/index.ts, which paints the window buttons before any of
-     this has loaded. Change both. */
+  /* The cubbies either side, in the wood the desk is made of. */
   --slot: #251c18;
   /* A card standing in a cubby, lit from the front. */
   --card: #2b2621;
@@ -253,21 +253,21 @@ body {
 }
 
 /*
- * The chrome band is the desk the canvas sits on, so it is made of the wood.
+ * The header belongs to the note, not to the window.
  *
- * It is also the window's title bar. There is no bar above it: the app runs to
- * the top edge of the window, and the system buttons are drawn into the right
- * of this one. Empty space here drags the window, snaps it and maximises on a
- * double click, exactly as a title bar should — everything you can actually
- * click opts out of that below.
+ * It sits inside the content column rather than running the whole width of the
+ * app, so the sidebar reaches the top edge beside it and nothing reads as a
+ * strip bolted across the top. It carries no background and no rule of its
+ * own: it is the top of the canvas, and the canvas continues underneath it.
+ *
+ * It is still the title bar. Empty space drags the window, snaps it and
+ * maximises on a double click; everything you can click opts out below.
  */
 .bar {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   padding: 0.35rem 0.5rem;
-  background: var(--slot);
-  border-bottom: 1px solid var(--rule);
   flex: none;
   -webkit-app-region: drag;
   min-height: env(titlebar-area-height, 40px);
@@ -276,17 +276,50 @@ body {
   padding-right: calc(100vw - env(titlebar-area-width, 100vw) + 0.5rem);
 }
 
+/* Everything to the right of the sidebar: the header, and what it heads. */
+.content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.content__row {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
 .bar button,
 .bar input {
   -webkit-app-region: no-drag;
 }
 
-/* The window lost its name along with its title bar, so the mark carries it. */
-.bar__mark {
+/*
+ * The top-left corner of the window, which is now the top of the sidebar.
+ * The window lost its name along with its title bar, so the mark carries it —
+ * and this is somewhere to pick the window up by on the left-hand side.
+ */
+.sidebar__top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: env(titlebar-area-height, 40px);
+  padding: 0 0.25rem;
+  margin-bottom: 0.35rem;
+  -webkit-app-region: drag;
+}
+
+.sidebar__mark {
   width: 20px;
   height: 20px;
   flex: none;
-  margin-left: 0.15rem;
+}
+
+.sidebar__name {
+  font-family: ui-serif, Georgia, 'Times New Roman', serif;
+  font-size: 0.95rem;
+  color: var(--ink-bright);
 }
 
 .bar__title {
@@ -390,7 +423,8 @@ body {
   border-right: 1px solid var(--rule);
   display: flex;
   flex-direction: column;
-  padding: 0.5rem;
+  /* No padding at the top: the column runs to the very top of the window. */
+  padding: 0 0.5rem 0.5rem;
   gap: 0.25rem;
 }
 
