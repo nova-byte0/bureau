@@ -3,6 +3,7 @@ import type { ReactElement } from 'react'
 import type { AppConfig, GoogleStatus, TagCount, VaultGraph, VaultNote } from '../shared/types'
 import type { Command, OverlayItem } from './commands'
 import { hotkeyMatches, overlayItemsFor } from './commands'
+import type { GoogleActionKind } from './google-account'
 import { describeGoogleAccount } from './google-account'
 import type { EditorView } from '@codemirror/view'
 import { Editor, jumpToLine } from './editor/Editor'
@@ -336,7 +337,13 @@ export function App(): ReactElement {
    * the tokens here — it does not revoke anything at Google's end, and saying
    * otherwise would be a lie about somebody else's account.
    */
-  const onGoogle = useCallback((kind: 'connect' | 'disconnect'): void => {
+  const onGoogle = useCallback((kind: GoogleActionKind): void => {
+    if (kind === 'recheck') {
+      // Main re-reads the config file when asked for the status, so this is
+      // the whole of "I have added the client id now".
+      void window.bureau.getGoogleStatus().then(setGoogleStatus)
+      return
+    }
     if (kind === 'disconnect') {
       void window.bureau.disconnectGoogle().then(setGoogleStatus)
       return

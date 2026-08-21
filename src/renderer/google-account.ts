@@ -10,8 +10,15 @@
 
 import type { GoogleStatus } from '../shared/types'
 
+/**
+ * Recheck is here because the unconfigured state used to offer nothing to
+ * click: the client id goes into a file by hand, and a screen that tells you
+ * to edit a file and then gives you no way to say "done" is a dead end.
+ */
+export type GoogleActionKind = 'connect' | 'disconnect' | 'recheck'
+
 export interface GoogleAction {
-  readonly kind: 'connect' | 'disconnect'
+  readonly kind: GoogleActionKind
   /** On the button in the sidebar, where the context is already the calendar. */
   readonly label: string
   /** In the palette, where it is one line among everything the app can do. */
@@ -31,6 +38,12 @@ const CONNECT: GoogleAction = {
   kind: 'connect',
   label: 'Connect…',
   commandLabel: 'Connect Google Calendar…',
+}
+
+const RECHECK: GoogleAction = {
+  kind: 'recheck',
+  label: 'Check again',
+  commandLabel: 'Look again for a Google client id',
 }
 
 const DISCONNECT: GoogleAction = {
@@ -61,8 +74,8 @@ export function describeGoogleAccount(
     // only way in is a file — and a file you are not told about is not a way in.
     return {
       line: 'Calendar not set up',
-      hint: `Add a googleClientId to ${status.configFile}`,
-      action: null,
+      hint: `Add a googleClientId to ${status.configFile}, then check again.`,
+      action: RECHECK,
     }
   }
 

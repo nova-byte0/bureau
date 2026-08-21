@@ -17,7 +17,7 @@ import type { GoogleTokens } from './google'
 import { authorize, parseTokens, serializeTokens } from './google'
 import { backlinksTo, buildGraph, buildLinkTargets, unresolvedTargets } from './links'
 import { notesWithTag, search, tagIndex } from './search'
-import { DEFAULT_CONFIG, configFile, loadConfig, saveConfig } from './config'
+import { DEFAULT_CONFIG, configFile, loadConfig, saveConfig, withGoogleClient } from './config'
 import type { IndexedNote } from './vault'
 import {
   buildIndex,
@@ -319,6 +319,19 @@ async function forgetTokens(): Promise<void> {
   await rm(tokenFile, { force: true })
 }
 
+/**
+ * Look at the config file again before answering anything about Google.
+ *
+ * The client id is typed in by hand, which means it can be typed in while the
+ * app is running — and the copy in memory, which is what gets written on quit,
+ * would not know. Cheap: one small file, read when the window asks about the
+ * connection, which is twice a session.
+ */
+async function rereadGoogleClient(): Promise<void> {
+  const base = currentConfig ?? DEFAULT_CONFIG
+  currentConfig = withGoogleClient(base, await loadConfig(settingsFile))
+}
+
 function googleStatus(): GoogleStatus {
   if (googleTokens !== null) return { state: 'connected', email: googleTokens.email }
 
@@ -381,9 +394,15 @@ function registerHandlers(): void {
     return setVaultPath(chosen)
   })
 
-  ipcMain.handle('google:status', (): GoogleStatus => googleStatus())
+  ipcMain.handle('google:status', async (): Promise<GoogleStatus> => {
+    await rereadGoogleClient()
+    return googleStatus()
+  })
 
-  ipcMain.handle('google:connect', (): Promise<GoogleStatus> => connectGoogle())
+  ipcMain.handle('google:connect', async (): Promise<GoogleStatus> => {
+    await rereadGoogleClient()
+    return connectGoogle()
+  })
 
   ipcMain.handle('google:disconnect', async (): Promise<GoogleStatus> => {
     await forgetTokens()

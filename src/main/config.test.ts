@@ -2,7 +2,14 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { DEFAULT_CONFIG, configFile, loadConfig, parseConfig, saveConfig } from './config'
+import {
+  DEFAULT_CONFIG,
+  configFile,
+  loadConfig,
+  parseConfig,
+  saveConfig,
+  withGoogleClient,
+} from './config'
 
 describe('parseConfig', () => {
   it.each([
@@ -143,5 +150,41 @@ describe('loadConfig and saveConfig', () => {
     const file = configFile(join(directory, 'userData'))
     await saveConfig(file, DEFAULT_CONFIG)
     await expect(loadConfig(file)).resolves.toEqual(DEFAULT_CONFIG)
+  })
+})
+
+describe('withGoogleClient', () => {
+  const inMemory = {
+    ...DEFAULT_CONFIG,
+    vaultPath: String.raw`D:\Notes`,
+    sidebarVisible: false,
+    windowBounds: { width: 1280, height: 800, x: 10, y: 20 },
+  }
+
+  it('takes a client id that was typed into the file while the app was running', () => {
+    const onDisk = { ...DEFAULT_CONFIG, googleClientId: 'an-id', googleClientSecret: 'a-secret' }
+    const merged = withGoogleClient(inMemory, onDisk)
+    expect(merged.googleClientId).toBe('an-id')
+    expect(merged.googleClientSecret).toBe('a-secret')
+  })
+
+  it('keeps everything the window owns, which the file may not have caught up with', () => {
+    const onDisk = { ...DEFAULT_CONFIG, googleClientId: 'an-id' }
+    const merged = withGoogleClient(inMemory, onDisk)
+    expect(merged.vaultPath).toBe(inMemory.vaultPath)
+    expect(merged.sidebarVisible).toBe(false)
+    expect(merged.windowBounds).toEqual(inMemory.windowBounds)
+  })
+
+  it('notices a client id being taken back out again', () => {
+    const configured = { ...inMemory, googleClientId: 'an-id' }
+    expect(withGoogleClient(configured, DEFAULT_CONFIG).googleClientId).toBeNull()
+  })
+
+  it('changes nothing when the file says what memory already said', () => {
+    const configured = { ...inMemory, googleClientId: 'an-id' }
+    expect(withGoogleClient(configured, { ...DEFAULT_CONFIG, googleClientId: 'an-id' })).toBe(
+      configured,
+    )
   })
 })

@@ -37,10 +37,10 @@ describe('describeGoogleAccount', () => {
     expect(view.hint).toContain('googleClientId')
   })
 
-  it('offers no button while there is nothing the window can do', () => {
-    expect(
-      describeGoogleAccount({ state: 'unconfigured', configFile: CONFIG_FILE }, false).action,
-    ).toBeNull()
+  it('offers a way to say the id has been added, rather than a dead end', () => {
+    const view = describeGoogleAccount({ state: 'unconfigured', configFile: CONFIG_FILE }, false)
+    expect(view.action?.kind).toBe('recheck')
+    expect(view.hint).toContain('check again')
   })
 
   it.each<[string, GoogleStatus]>([

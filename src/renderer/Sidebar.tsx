@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from 'react'
-import type { GoogleAccountView } from './google-account'
+import type { GoogleAccountView, GoogleActionKind } from './google-account'
 
 /**
  * The left column, and what it is currently showing.
@@ -33,7 +33,7 @@ export function Sidebar({
   readonly onNewNote: () => void
   readonly onChangeVault: () => void
   readonly google: GoogleAccountView
-  readonly onGoogle: (kind: 'connect' | 'disconnect') => void
+  readonly onGoogle: (kind: GoogleActionKind) => void
   readonly children: ReactNode
 }): ReactElement {
   return (

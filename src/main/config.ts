@@ -69,6 +69,30 @@ export function parseConfig(value: unknown): AppConfig {
   }
 }
 
+/**
+ * Take the Google client out of the file again, and nothing else.
+ *
+ * There is no preferences screen, so the only way to put a client id in is to
+ * type it into the file — and the app holds the config in memory and writes it
+ * back when it quits, which would silently undo an edit made while it was
+ * running. Re-reading the whole file is not the fix either: window bounds and
+ * panel visibility are written on a debounce, so the copy in memory is often
+ * the newer one. Only the two fields the window can never change are taken.
+ */
+export function withGoogleClient(inMemory: AppConfig, onDisk: AppConfig): AppConfig {
+  if (
+    inMemory.googleClientId === onDisk.googleClientId &&
+    inMemory.googleClientSecret === onDisk.googleClientSecret
+  ) {
+    return inMemory
+  }
+  return {
+    ...inMemory,
+    googleClientId: onDisk.googleClientId,
+    googleClientSecret: onDisk.googleClientSecret,
+  }
+}
+
 /** Read the config, falling back to defaults if it is missing or unreadable. */
 export async function loadConfig(file: string): Promise<AppConfig> {
   let text: string
