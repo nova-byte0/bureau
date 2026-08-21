@@ -147,6 +147,8 @@ export interface BureauApi {
    * window names a note, never a path. Null when refused.
    */
   readonly renameNote: (path: string, title: string) => Promise<VaultNote | null>
+  /** Today's note, made from the vault's template the first time each day. */
+  readonly openDailyNote: () => Promise<VaultNote | null>
   /** Hand a link to the OS browser. Main refuses anything but http and https. */
   readonly openExternal: (url: string) => void
   /** Subscribe to vault changes. Returns the function that unsubscribes. */

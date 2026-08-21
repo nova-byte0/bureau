@@ -303,9 +303,27 @@ export function App(): ReactElement {
     void run()
   }, [flush])
 
+  /** Today's note, whether or not it exists yet. The default home for anything. */
+  const openToday = useCallback((): void => {
+    const run = async (): Promise<void> => {
+      await flush()
+      const today = await window.bureau.openDailyNote()
+      if (today === null) return
+      setText(null)
+      setSelected(today)
+    }
+    void run()
+  }, [flush])
+
   const commands = useMemo<readonly Command[]>(
     () => [
       { id: 'note.new', label: 'New note', hotkey: { key: 'n', ctrl: true }, run: newNote },
+      {
+        id: 'note.daily',
+        label: "Today's note",
+        hotkey: { key: 'd', ctrl: true },
+        run: openToday,
+      },
       {
         id: 'note.open',
         label: 'Open note…',
@@ -342,7 +360,7 @@ export function App(): ReactElement {
         },
       },
     ],
-    [newNote, toggleSidebar, toggleBacklinks],
+    [newNote, openToday, toggleSidebar, toggleBacklinks],
   )
 
   useEffect(() => {

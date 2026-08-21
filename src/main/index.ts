@@ -14,6 +14,7 @@ import {
   indexToVaultNotes,
   isInsideVault,
   isOwnEcho,
+  openDailyNote,
   readNote,
   renameNote,
   watchVault,
@@ -373,6 +374,33 @@ function registerHandlers(): void {
   ipcMain.on('link:open', (_event, url: unknown) => {
     if (typeof url !== 'string') return
     void openExternally(url)
+  })
+
+  ipcMain.handle('note:daily', async (): Promise<VaultNote | null> => {
+    const vaultPath = currentConfig?.vaultPath
+    if (vaultPath === undefined || vaultPath === null) return null
+
+    const made = await openDailyNote(vaultPath, new Date())
+    if (made === null) return null
+
+    // Both files were written by us, so the watcher will ignore its own echo
+    // and never index them. Whoever writes a file is responsible for telling
+    // the index about it.
+    let daily: VaultNote | null = null
+    for (const path of [made.notePath, made.templatePath]) {
+      const indexed = await indexNote(vaultPath, path)
+      if (indexed === null) continue
+      noteIndex.set(path, indexed)
+      if (path !== made.notePath) continue
+      daily = {
+        path: indexed.path,
+        relativePath: indexed.relativePath,
+        title: indexed.parsed.title,
+      }
+    }
+
+    notifyVaultChanged([], [])
+    return daily
   })
 
   ipcMain.handle('note:backlinks', (_event, notePath: unknown): readonly VaultNote[] => {

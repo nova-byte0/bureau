@@ -5,8 +5,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { FSWatcher } from 'chokidar'
 import { stat } from 'node:fs/promises'
 import {
+  DAILY_TEMPLATE,
   buildIndex,
   createNote,
+  fillTemplate,
+  isoDate,
+  openDailyNote,
   ensureVault,
   fileNameFor,
   renameNote,
@@ -615,5 +619,113 @@ describe('renameNote', () => {
 
   it('returns null when the note is not there', async () => {
     expect(await renameNote(vault, join(vault, 'Missing.md'), 'Anything')).toBeNull()
+  })
+})
+
+describe('isoDate', () => {
+  it('formats a date the way the filename needs it', () => {
+    expect(isoDate(new Date(2026, 7, 21))).toBe('2026-08-21')
+  })
+
+  it('pads single-digit months and days', () => {
+    expect(isoDate(new Date(2026, 0, 5))).toBe('2026-01-05')
+  })
+
+  it('uses local time, so a late evening is still today', () => {
+    // 23:30 local on the 21st must not become the 22nd via UTC.
+    expect(isoDate(new Date(2026, 7, 21, 23, 30))).toBe('2026-08-21')
+  })
+
+  it('uses local time in the early morning too', () => {
+    expect(isoDate(new Date(2026, 7, 21, 0, 30))).toBe('2026-08-21')
+  })
+})
+
+describe('fillTemplate', () => {
+  it('substitutes the date', () => {
+    expect(fillTemplate('# {{date}}', '2026-08-21')).toBe('# 2026-08-21')
+  })
+
+  it('substitutes every occurrence', () => {
+    expect(fillTemplate('{{date}} and {{date}}', 'x')).toBe('x and x')
+  })
+
+  it('leaves a template with no placeholder alone', () => {
+    expect(fillTemplate('# Today', '2026-08-21')).toBe('# Today')
+  })
+})
+
+describe('openDailyNote', () => {
+  let vault: string
+  const august21 = new Date(2026, 7, 21)
+
+  beforeEach(async () => {
+    vault = await mkdtemp(join(tmpdir(), 'bureau-daily-'))
+  })
+
+  afterEach(async () => {
+    await rm(vault, { recursive: true, force: true })
+  })
+
+  it('files the note under daily, by date', async () => {
+    const made = await openDailyNote(vault, august21)
+    expect(made?.notePath).toBe(join(vault, 'daily', '2026-08-21.md'))
+  })
+
+  it('writes a template into the vault when there is not one', async () => {
+    await openDailyNote(vault, august21)
+    const template = await readNote(join(vault, ...DAILY_TEMPLATE.split('/')))
+    expect(template).toContain('{{date}}')
+  })
+
+  it('fills the date into the new note', async () => {
+    const made = await openDailyNote(vault, august21)
+    await expect(readNote(made?.notePath ?? '')).resolves.toContain('2026-08-21')
+  })
+
+  it('uses a template you wrote yourself', async () => {
+    const templatePath = join(vault, ...DAILY_TEMPLATE.split('/'))
+    await mkdir(join(templatePath, '..'), { recursive: true })
+    await writeNote(templatePath, '# {{date}} standup')
+
+    const made = await openDailyNote(vault, august21)
+    await expect(readNote(made?.notePath ?? '')).resolves.toBe('# 2026-08-21 standup')
+  })
+
+  it('does not overwrite a note you have already written today', async () => {
+    const made = await openDailyNote(vault, august21)
+    await writeNote(made?.notePath ?? '', 'things I did today')
+
+    const again = await openDailyNote(vault, august21)
+    expect(again?.notePath).toBe(made?.notePath)
+    await expect(readNote(again?.notePath ?? '')).resolves.toBe('things I did today')
+  })
+
+  it('does not rewrite the template on a later day', async () => {
+    const templatePath = join(vault, ...DAILY_TEMPLATE.split('/'))
+    await openDailyNote(vault, august21)
+    await writeNote(templatePath, '# {{date}} mine now')
+
+    await openDailyNote(vault, new Date(2026, 7, 22))
+    await expect(readNote(templatePath)).resolves.toBe('# {{date}} mine now')
+  })
+
+  it('gives each day its own note', async () => {
+    await openDailyNote(vault, august21)
+    await openDailyNote(vault, new Date(2026, 7, 22))
+    const notes = await scanNotes(vault)
+    expect(notes.map((note) => note.relativePath)).toEqual([
+      'daily/2026-08-21.md',
+      'daily/2026-08-22.md',
+      DAILY_TEMPLATE,
+    ])
+  })
+
+  it('records both files as our own writes, so the watcher stays quiet', async () => {
+    const made = await openDailyNote(vault, august21)
+    for (const path of [made?.notePath ?? '', made?.templatePath ?? '']) {
+      const { mtimeMs } = await stat(path)
+      expect(isOwnEcho(path, mtimeMs)).toBe(true)
+    }
   })
 })

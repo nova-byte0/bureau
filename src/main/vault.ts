@@ -386,3 +386,68 @@ export async function renameNote(
 
   return target
 }
+
+/** Where the daily template lives, inside the vault so it is yours to edit. */
+export const DAILY_TEMPLATE = 'templates/daily.md'
+
+const STARTER_TEMPLATE = ['# {{date}}', '', '- [ ] ', ''].join('\n')
+
+/**
+ * Today, as YYYY-MM-DD.
+ *
+ * Local time, not UTC. At eleven at night your daily note should be today's,
+ * not tomorrow's, and a note filed under the wrong day is worse than useless.
+ */
+export function isoDate(when: Date): string {
+  const year = String(when.getFullYear()).padStart(4, '0')
+  const month = String(when.getMonth() + 1).padStart(2, '0')
+  const day = String(when.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+/** The only substitution the template understands. */
+export function fillTemplate(template: string, date: string): string {
+  return template.split('{{date}}').join(date)
+}
+
+/**
+ * Today's note, made from the template if it does not exist yet.
+ *
+ * Opening it twice on the same day opens the same note; this never overwrites
+ * what you have already written.
+ *
+ * If there is no template, one is written into the vault rather than kept
+ * inside the app. A template you cannot see is a template you will never
+ * change, and the point of storing it in the vault is that it is yours.
+ */
+export async function openDailyNote(
+  vaultPath: string,
+  when: Date,
+): Promise<{ notePath: string; templatePath: string } | null> {
+  const date = isoDate(when)
+  const notePath = join(vaultPath, 'daily', `${date}${MARKDOWN}`)
+  const templatePath = join(vaultPath, ...DAILY_TEMPLATE.split('/'))
+
+  const already = await readNote(notePath)
+  if (already !== null) return { notePath, templatePath }
+
+  let template = await readNote(templatePath)
+  if (template === null) {
+    try {
+      await mkdir(dirname(templatePath), { recursive: true })
+      await writeNote(templatePath, STARTER_TEMPLATE)
+    } catch {
+      // A vault that will not take the template still gets a daily note.
+    }
+    template = STARTER_TEMPLATE
+  }
+
+  try {
+    await mkdir(dirname(notePath), { recursive: true })
+    await writeNote(notePath, fillTemplate(template, date))
+  } catch {
+    return null
+  }
+
+  return { notePath, templatePath }
+}
