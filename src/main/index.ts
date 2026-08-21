@@ -1,4 +1,5 @@
 import { BrowserWindow, app, dialog, ipcMain, safeStorage, session, shell } from 'electron'
+import { existsSync } from 'node:fs'
 import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -182,6 +183,18 @@ const CHROME = {
   height: 40,
 }
 
+/**
+ * The mark, for the taskbar and alt-tab — the two places the window's own
+ * chrome no longer shows it.
+ *
+ * Generated from the SVG by `npm run icon`. Missing is not fatal: a default
+ * icon is a blemish, and refusing to open the window over one would be worse.
+ */
+function windowIcon(): string | undefined {
+  const file = join(app.getAppPath(), 'resources', 'bureau-icon.ico')
+  return existsSync(file) ? file : undefined
+}
+
 async function createWindow(config: AppConfig): Promise<void> {
   const { width, height, x, y } = config.windowBounds
   const placement = x !== null && y !== null ? { x, y } : {}
@@ -193,6 +206,7 @@ async function createWindow(config: AppConfig): Promise<void> {
     minWidth: 520,
     minHeight: 400,
     title: 'Bureau',
+    icon: windowIcon(),
     // Matches the renderer's background so there is no white flash on open.
     backgroundColor: CHROME.ground,
     titleBarStyle: 'hidden',

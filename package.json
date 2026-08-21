@@ -12,6 +12,7 @@
     "typecheck": "tsc -b",
     "lint": "oxlint src --type-aware",
     "format": "prettier --write .",
+    "icon": "node resources/make-icon.mjs",
     "format:check": "prettier --check .",
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run test"
