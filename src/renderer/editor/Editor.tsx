@@ -1,7 +1,8 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
-import { markdown } from '@codemirror/lang-markdown'
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorState } from '@codemirror/state'
 import { EditorView, drawSelection, keymap } from '@codemirror/view'
+import { livePreview } from './live-preview'
 import { useEffect, useRef } from 'react'
 import type { ReactElement } from 'react'
 
@@ -72,7 +73,10 @@ export function Editor({
           history(),
           drawSelection(),
           EditorView.lineWrapping,
-          markdown(),
+          // The GFM base, so task lists and strikethrough are parsed rather
+          // than sitting there as literal text.
+          markdown({ base: markdownLanguage }),
+          livePreview(),
           keymap.of([...defaultKeymap, ...historyKeymap]),
           bureauTheme,
           EditorView.updateListener.of((update) => {
