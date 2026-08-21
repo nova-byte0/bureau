@@ -4,7 +4,7 @@ import { EditorState } from '@codemirror/state'
 import { EditorView, drawSelection, keymap } from '@codemirror/view'
 import { followLinks, livePreview } from './live-preview'
 import { useEffect, useRef } from 'react'
-import type { ReactElement } from 'react'
+import type { ReactElement, RefObject } from 'react'
 
 /**
  * CodeMirror paints itself with injected <style> elements rather than our
@@ -45,10 +45,17 @@ export function Editor({
   initialText,
   onChange,
   onOpenLink,
+  viewRef,
 }: {
   readonly initialText: string
   readonly onChange: (text: string) => void
   readonly onOpenLink: (url: string) => void
+  /**
+   * Handed the live view so the toolbar in the app bar can act on it. A ref
+   * rather than a callback: the toolbar reads it when a button is clicked,
+   * and nothing needs to re-render when the editor is rebuilt.
+   */
+  readonly viewRef: RefObject<EditorView | null>
 }): ReactElement {
   const host = useRef<HTMLDivElement | null>(null)
 
@@ -93,11 +100,13 @@ export function Editor({
       }),
     })
     view.focus()
+    viewRef.current = view
 
     return () => {
+      viewRef.current = null
       view.destroy()
     }
-  }, [])
+  }, [viewRef])
 
   return <div className="editor" ref={host} />
 }

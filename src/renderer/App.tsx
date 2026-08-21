@@ -3,7 +3,10 @@ import type { ReactElement } from 'react'
 import type { AppConfig, VaultNote } from '../shared/types'
 import type { Command } from './commands'
 import { formatHotkey, hotkeyMatches } from './commands'
+import type { EditorView } from '@codemirror/view'
 import { Editor } from './editor/Editor'
+import type { FormatAction } from './editor/format'
+import { applyFormat } from './editor/format'
 import { Overlay } from './overlays/Overlay'
 import type { OverlayItem } from './overlays/Overlay'
 
@@ -17,6 +20,19 @@ function commandItems(commands: readonly Command[]): OverlayItem[] {
     hint: command.hotkey === undefined ? undefined : formatHotkey(command.hotkey),
   }))
 }
+
+const FORMAT_BUTTONS: readonly {
+  readonly action: FormatAction
+  readonly label: string
+  readonly glyph: string
+}[] = [
+  { action: 'heading', label: 'Heading', glyph: 'H' },
+  { action: 'bold', label: 'Bold', glyph: 'B' },
+  { action: 'italic', label: 'Italic', glyph: 'I' },
+  { action: 'code', label: 'Code', glyph: '</>' },
+  { action: 'bullet', label: 'Bullet list', glyph: '•' },
+  { action: 'task', label: 'Task', glyph: '☑' },
+]
 
 /** The filename without folder or extension — what a rename actually edits. */
 function fileStem(relativePath: string): string {
@@ -143,6 +159,7 @@ export function App(): ReactElement {
   // What has been typed but not yet written, and the timer that will write it.
   const pending = useRef<{ path: string; text: string } | null>(null)
   const timer = useRef<number | null>(null)
+  const editorView = useRef<EditorView | null>(null)
 
   /** Write anything outstanding now, rather than when the timer says so. */
   const flush = useCallback(async (): Promise<void> => {
@@ -450,6 +467,30 @@ export function App(): ReactElement {
         >
           <HamburgerIcon />
         </button>
+        {selected !== null && (
+          <span className="bar__tools">
+            {FORMAT_BUTTONS.map((button) => (
+              <button
+                key={button.action}
+                type="button"
+                className="tool"
+                aria-label={button.label}
+                title={button.label}
+                onMouseDown={(event) => {
+                  // Keep focus in the editor, so the selection the button is
+                  // about to act on is still there when it acts.
+                  event.preventDefault()
+                }}
+                onClick={() => {
+                  const view = editorView.current
+                  if (view !== null) applyFormat(view, button.action)
+                }}
+              >
+                {button.glyph}
+              </button>
+            ))}
+          </span>
+        )}
         {selected !== null && renaming ? (
           <input
             className={renameFailed ? 'bar__rename bar__rename--failed' : 'bar__rename'}
@@ -538,6 +579,7 @@ export function App(): ReactElement {
               onOpenLink={(url) => {
                 window.bureau.openExternal(url)
               }}
+              viewRef={editorView}
             />
           )}
         </section>
