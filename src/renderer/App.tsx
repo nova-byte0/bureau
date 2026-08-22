@@ -231,9 +231,13 @@ export function App(): ReactElement {
    * it to notice. So all that happens is that you are looking at it again.
    */
   const showNote = useCallback(
-    (note: VaultNote): void => {
+    (note: VaultNote, line?: number): void => {
       setMainView('editor')
       if (note.path === selected?.path) return
+      // The line is part of opening a note, not a setting that outlives it: a
+      // search hit passes one and everything else passes none, which clears the
+      // last one. Left to persist, it lands you inside the next note you click.
+      setStartLine(line)
       setText(null)
       setSelected(note)
     },
@@ -371,8 +375,7 @@ export function App(): ReactElement {
       }
 
       void flush().then(() => {
-        setStartLine(line)
-        showNote(note)
+        showNote(note, line)
       })
     },
     [notes, selected, flush, showNote],
