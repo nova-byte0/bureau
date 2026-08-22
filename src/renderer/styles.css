@@ -1964,3 +1964,53 @@ body {
   color: var(--ink-quiet);
   font-size: 0.75rem;
 }
+
+/* ---- the side panel ----------------------------------------------------- */
+
+/*
+ * Two sections in one column: what the app noticed, and what links here.
+ * Separated by a hairline rather than a gap, because a gap between two things
+ * in a 220px column reads as an accident.
+ */
+.panel__section + .panel__section {
+  margin-top: 0.9rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--rule);
+}
+
+/*
+ * One thing the app noticed.
+ *
+ * Set smaller and leaded looser than a note title: this is a sentence to read
+ * rather than a row to scan, and it is the only prose in the chrome. A flag
+ * with somewhere to go is a button and says so on hover; one without is a
+ * paragraph, and neither pretends to be the other.
+ */
+.flag {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0.4rem 0.5rem;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  text-align: left;
+}
+
+button.flag {
+  cursor: pointer;
+}
+
+button.flag:hover,
+button.flag:focus-visible {
+  background: var(--card);
+  color: var(--ink-bright);
+}
+
+/* Nowhere to go: a name nobody has written has no file to open. */
+.flag--inert {
+  color: var(--ink-quiet);
+}

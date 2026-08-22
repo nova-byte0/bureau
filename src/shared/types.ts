@@ -67,6 +67,14 @@ export interface AppConfig {
   readonly vaultPath: string | null
   readonly windowBounds: WindowBounds
   readonly sidebarVisible: boolean
+  /**
+   * The panel down the right-hand side.
+   *
+   * Named for backlinks because that is all it held when the setting was
+   * written, and it holds what the app noticed as well now. The key keeps
+   * its old name rather than being renamed under everybody's saved config
+   * for the sake of tidiness.
+   */
   readonly backlinksVisible: boolean
   /**
    * The OAuth client this copy of Bureau signs in as. Null until you put one
@@ -133,6 +141,26 @@ export function wikiLinkTarget(inner: string): string {
   return (hash === -1 ? beforeAlias : beforeAlias.slice(0, hash)).trim()
 }
 
+/**
+ * A task line as it reads on screen.
+ *
+ * `[[Weekly review]]` becomes Weekly review and `[[a note|the words]]` becomes
+ * the words. The brackets are how you write a link, not something to read, and
+ * the task is one line among several — the note itself is one click away.
+ *
+ * This lives here because both sides need it: Today draws a task with it, and
+ * the rules in main compare two tasks by it. Per ARCHITECTURE, a helper moves
+ * to shared when it gets a second caller, exactly as `wikiLinkTarget` did.
+ */
+export function plainTaskText(text: string): string {
+  return text.replace(/\[\[([^\]]+)\]\]/g, (_all, inner: string) => {
+    const pipe = inner.indexOf('|')
+    const shown = pipe === -1 ? inner : inner.slice(pipe + 1)
+    const hash = shown.indexOf('#')
+    return (hash === -1 ? shown : shown.slice(0, hash)).trim()
+  })
+}
+
 /** A `[[wikilink]]`, as written, before anything knows whether it resolves. */
 export interface WikiLink {
   /** The name as written: `Weekly review`, or `projects/Weekly review`. */
@@ -197,6 +225,27 @@ export interface TagCount {
 export interface VaultGraph {
   readonly nodes: readonly { readonly id: string; readonly label: string }[]
   readonly edges: readonly { readonly from: string; readonly to: string }[]
+}
+
+/**
+ * One thing the app noticed, which nobody typed.
+ *
+ * A sentence rather than a structure, because the sentence is the feature: an
+ * observation you can disagree with tells you which count is wrong, and one
+ * you cannot is a thing you stop reading. Every flag is arithmetic and says so
+ * in its own words.
+ *
+ * `path` is null when there is nowhere in particular to go — a name nobody has
+ * written has no file to open.
+ */
+export interface Flag {
+  /** Stable per rule, and there is at most one flag per rule. */
+  readonly id: string
+  /** One sentence. What it noticed, and the number it noticed it from. */
+  readonly text: string
+  readonly path: string | null
+  /** 1-based, matching what an editor would show. */
+  readonly line: number | null
 }
 
 /**
@@ -485,6 +534,8 @@ export interface BureauApi {
   readonly getGraph: () => Promise<VaultGraph>
   /** What the vault adds up to. Counted from the index on the spot. */
   readonly getTally: () => Promise<VaultTally>
+  /** What the app noticed about the vault. At most one flag per rule. */
+  readonly getFlags: () => Promise<readonly Flag[]>
   /** Null when the note cannot be read, or is not inside the vault. */
   readonly readNote: (path: string) => Promise<string | null>
   /**

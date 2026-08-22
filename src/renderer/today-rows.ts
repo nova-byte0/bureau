@@ -8,7 +8,7 @@
  */
 
 import type { CalendarEvent, TodayTask } from '../shared/types'
-import { googleEventKey } from '../shared/types'
+import { googleEventKey, plainTaskText } from '../shared/types'
 
 /**
  * Where an event sits relative to now.
@@ -108,22 +108,6 @@ export interface TaskRow {
   readonly carried: boolean
   readonly path: string
   readonly line: number
-}
-
-/**
- * A task line as it reads on screen.
- *
- * `[[Weekly review]]` becomes Weekly review and `[[a note|the words]]` becomes
- * the words. The brackets are how you write a link, not something to read, and
- * the task is one line among several — the note itself is one click away.
- */
-export function plainTaskText(text: string): string {
-  return text.replace(/\[\[([^\]]+)\]\]/g, (_all, inner: string) => {
-    const pipe = inner.indexOf('|')
-    const shown = pipe === -1 ? inner : inner.slice(pipe + 1)
-    const hash = shown.indexOf('#')
-    return (hash === -1 ? shown : shown.slice(0, hash)).trim()
-  })
 }
 
 /**

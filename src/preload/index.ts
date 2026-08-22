@@ -19,6 +19,7 @@ import type {
   VaultNote,
   VaultSnapshot,
   VaultTally,
+  Flag,
 } from '../shared/types'
 
 /**
@@ -71,6 +72,9 @@ const bureau: BureauApi = {
   getGraph: (): Promise<VaultGraph> => ipcRenderer.invoke('vault:graph') as Promise<VaultGraph>,
 
   getTally: (): Promise<VaultTally> => ipcRenderer.invoke('vault:tally') as Promise<VaultTally>,
+
+  getFlags: (): Promise<readonly Flag[]> =>
+    ipcRenderer.invoke('vault:flags') as Promise<readonly Flag[]>,
 
   readNote: (path: string): Promise<string | null> =>
     ipcRenderer.invoke('note:read', path) as Promise<string | null>,

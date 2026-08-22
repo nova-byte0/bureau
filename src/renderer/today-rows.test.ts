@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { CalendarEvent, TodayTask } from '../shared/types'
+import { plainTaskText } from '../shared/types'
 import {
   eventRows,
   formatTime,
   isoDay,
-  plainTaskText,
   taskDayLabel,
   taskRows,
   todayLabel,

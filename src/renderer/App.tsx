@@ -11,6 +11,7 @@ import type {
   TodayTask,
   VaultGraph,
   VaultTally,
+  Flag,
   VaultNote,
 } from '../shared/types'
 import type { Command, OverlayItem } from './commands'
@@ -52,6 +53,7 @@ import type { SaveState } from './TopBar'
 import { TopBar } from './TopBar'
 import { Backlinks } from './panels/Backlinks'
 import { Colophon } from './Colophon'
+import { Noticed } from './panels/Noticed'
 import { Overlay } from './overlays/Overlay'
 
 type OpenOverlay = 'palette' | 'switcher' | 'search' | null
@@ -123,6 +125,11 @@ export function App(): ReactElement {
   // until it has been asked for, and stays null if main is too old to answer.
   const [showColophon, setShowColophon] = useState(false)
   const [tally, setTally] = useState<VaultTally | null>(null)
+
+  // What the app noticed about the vault, for the panel beside the editor.
+  // Vault-wide rather than about the open note, which is why it does not
+  // wait for one to be selected.
+  const [noticed, setNoticed] = useState<readonly Flag[]>([])
   // Whether a calendar can be read, and whose. Asked for once on startup and
   // then only after something we did could have changed it.
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus>({ state: 'disconnected' })
@@ -733,7 +740,7 @@ export function App(): ReactElement {
       },
       {
         id: 'backlinks.toggle',
-        label: 'Toggle backlinks panel',
+        label: 'Toggle the side panel',
         hotkey: { key: 'b', ctrl: true, shift: true },
         run: toggleBacklinks,
       },
@@ -975,6 +982,27 @@ export function App(): ReactElement {
     // notes is in here because a link written in another note changes this
     // answer without this note being touched at all.
   }, [selected, notes])
+
+  useEffect(() => {
+    let cancelled = false
+    const load = async (): Promise<void> => {
+      try {
+        const found = await window.bureau.getFlags()
+        if (!cancelled) setNoticed(found)
+      } catch {
+        // Newer than the running main process, exactly as the tally is: in
+        // development the window hot-reloads and main does not, so a channel
+        // main has never heard of rejects. An empty panel is the right amount
+        // of missing.
+        if (!cancelled) setNoticed([])
+      }
+    }
+    void load()
+    return () => {
+      cancelled = true
+    }
+    // Every rule reads the whole vault, so any change to it changes the answer.
+  }, [notes])
 
   // Losing focus or the page being torn down are good moments to stop holding
   // unwritten text; quitting is handled by main asking us directly, below.
@@ -1463,8 +1491,16 @@ export function App(): ReactElement {
               )}
             </section>
 
-            {config.backlinksVisible && selected !== null && (
-              <Backlinks notes={backlinks} onSelect={selectNote} />
+            {/*
+              One column, two things in it. The panel is drawn when it has
+              something to say: flags are about the vault and stand alone,
+              backlinks need a note to be about.
+            */}
+            {config.backlinksVisible && (noticed.length > 0 || selected !== null) && (
+              <aside className="panel" aria-label="Worth noticing, and what links here">
+                <Noticed flags={noticed} onOpen={openAt} />
+                {selected !== null && <Backlinks notes={backlinks} onSelect={selectNote} />}
+              </aside>
             )}
           </div>
         </div>

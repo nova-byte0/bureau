@@ -31,6 +31,7 @@ import type {
   VaultNote,
   VaultSnapshot,
   VaultTally,
+  Flag,
 } from '../shared/types'
 import type { GoogleTokens } from './google'
 import { fetchThread, fetchWaiting } from './gmail'
@@ -47,6 +48,7 @@ import {
 } from './google'
 import { backlinksTo, buildGraph, buildLinkTargets, unresolvedTargets } from './links'
 import { tally } from './tally'
+import { flags } from './flags'
 import {
   DAILY_TASK_DAYS,
   noteParents,
@@ -1174,6 +1176,12 @@ function registerHandlers(): void {
   // colophon, which is reached by typing its name into the palette and no
   // other way. Cheap: the index already holds every note's text.
   ipcMain.handle('vault:tally', (): VaultTally => tally(noteIndex, buildLinkTargets(noteIndex)))
+
+  // The first thing in the app with an opinion. Counted from the index like
+  // the tally: nothing stored, nothing written, nothing off the machine.
+  ipcMain.handle('vault:flags', (): readonly Flag[] =>
+    flags(noteIndex, buildLinkTargets(noteIndex), isoDate(new Date())),
+  )
 
   ipcMain.handle('vault:tags', (): readonly TagCount[] => tagIndex(noteIndex))
 

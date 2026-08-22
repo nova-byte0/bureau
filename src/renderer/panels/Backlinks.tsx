@@ -4,9 +4,13 @@ import type { VaultNote } from '../../shared/types'
 /**
  * What links here.
  *
- * The inverse of the link map, computed in main and never stored. This is the
- * panel that makes a vault feel connected rather than like a pile of files: it
- * is the only place the app tells you something you did not type.
+ * The inverse of the link map, computed in main and never stored. This is what
+ * makes a vault feel connected rather than like a pile of files.
+ *
+ * It used to be the only place the app told you something you did not type,
+ * and it used to be the whole of this column. It is now the lower half: the
+ * column was mostly empty in use, which is the first thing a day of actual
+ * use has ever said about this app, and `Noticed` sits above it.
  *
  * An empty list is the normal state for a new note and is said plainly rather
  * than hidden, because "nothing links here yet" is information too.
@@ -19,7 +23,7 @@ export function Backlinks({
   readonly onSelect: (note: VaultNote) => void
 }): ReactElement {
   return (
-    <aside className="panel" aria-label="Backlinks">
+    <section className="panel__section">
       <h2 className="panel__heading">
         Links here
         {notes.length > 0 && <span className="panel__count">{notes.length}</span>}
@@ -45,6 +49,6 @@ export function Backlinks({
           ))}
         </ul>
       )}
-    </aside>
+    </section>
   )
 }
