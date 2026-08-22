@@ -5,6 +5,8 @@ import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view
 import type { DecorationSet, ViewUpdate } from '@codemirror/view'
 import type { SyntaxNodeRef } from '@lezer/common'
 import { tags } from '@lezer/highlight'
+import { sameDay } from '../../shared/types'
+import { touchesSelection } from './selection'
 
 /**
  * Live preview: the note looks like what it says while you are still writing it.
@@ -154,10 +156,6 @@ export function editedLabel(editedAt: number, now: Date): string {
   if (Number.isNaN(when.getTime())) return ''
 
   const at = when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-  const sameDay = (a: Date, b: Date): boolean =>
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
 
   if (sameDay(when, now)) return `Edited today at ${at}`
 
@@ -216,11 +214,6 @@ class EditedWidget extends WidgetType {
   }
 }
 
-/** Is the selection inside, or against the edge of, this span? */
-function touches(state: EditorState, start: number, end: number): boolean {
-  return state.selection.ranges.some((range) => range.from <= end && range.to >= start)
-}
-
 /**
  * The two decorations that change how tall the document is.
  *
@@ -240,7 +233,7 @@ export function blockDecorationsFor(state: EditorState): Range<Decoration>[] {
   const found: Range<Decoration>[] = []
 
   const front = frontMatterRange(state)
-  if (front !== null && !touches(state, front.from, front.to)) {
+  if (front !== null && !touchesSelection(state, front.from, front.to)) {
     found.push(Decoration.replace({ block: true }).range(front.from, front.to))
   }
 
@@ -313,7 +306,7 @@ export function decorationsFor(state: EditorState, from: number, to: number): Ra
   const { doc } = state
 
   /** Is the selection inside, or against the edge of, this span? */
-  const touched = (start: number, end: number): boolean => touches(state, start, end)
+  const touched = (start: number, end: number): boolean => touchesSelection(state, start, end)
 
   /**
    * What has to be touched for a mark to show itself: the element it belongs

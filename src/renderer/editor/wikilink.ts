@@ -7,6 +7,7 @@ import type { DecorationSet, ViewUpdate } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import type { MarkdownConfig } from '@lezer/markdown'
 import { wikiLinkTarget } from '../../shared/types'
+import { touchesSelection } from './selection'
 
 /**
  * `[[wikilinks]]`.
@@ -71,11 +72,6 @@ function insideText(state: EditorState, from: number, to: number): string {
   return state.doc.sliceString(from + 2, to - 2)
 }
 
-/** Is the selection inside, or against the edge of, this span? */
-function touched(state: EditorState, from: number, to: number): boolean {
-  return state.selection.ranges.some((range) => range.from <= to && range.to >= from)
-}
-
 function decorate(view: EditorView, context: WikiLinkContext): DecorationSet {
   const found: Range<Decoration>[] = []
   const { state } = view
@@ -98,7 +94,7 @@ function decorate(view: EditorView, context: WikiLinkContext): DecorationSet {
         )
 
         // Editing it: leave every character alone.
-        if (touched(state, node.from, node.to)) return
+        if (touchesSelection(state, node.from, node.to)) return
 
         // `[[Target|shown]]` reads as "shown". The target and the bar are
         // syntax once you are not the one writing them.
@@ -185,7 +181,7 @@ export function wikiLinks(context: WikiLinkContext): Extension {
         const pos = view.posAtCoords({ x: event.clientX, y: event.clientY })
         if (pos === null) return false
         // Same rule as every other link: reading follows it, editing does not.
-        if (touched(view.state, pos, pos)) return false
+        if (touchesSelection(view.state, pos, pos)) return false
 
         const target = wikiLinkAt(view.state, pos)
         if (target === null) return false

@@ -8,7 +8,7 @@
  */
 
 import type { CalendarEvent, TodayTask } from '../shared/types'
-import { googleEventKey, plainTaskText } from '../shared/types'
+import { googleEventKey, isoDate, plainTaskText } from '../shared/types'
 
 /**
  * Where an event sits relative to now.
@@ -128,9 +128,7 @@ export function taskDayLabel(date: string, today: string): string {
   if (Number.isNaN(when.getTime())) return date
 
   const yesterday = new Date(when.getFullYear(), when.getMonth(), when.getDate() + 1)
-  const pad = (value: number): string => String(value).padStart(2, '0')
-  const next = `${String(yesterday.getFullYear())}-${pad(yesterday.getMonth() + 1)}-${pad(yesterday.getDate())}`
-  if (next === today) return 'Yesterday'
+  if (isoDate(yesterday) === today) return 'Yesterday'
 
   return when.toLocaleDateString([], { weekday: 'long' })
 }
@@ -144,10 +142,4 @@ export function taskRows(tasks: readonly TodayTask[], today: string): readonly T
     path: task.path,
     line: task.line,
   }))
-}
-
-/** Today's date as the index writes it, for comparing against a task's day. */
-export function isoDay(now: Date): string {
-  const pad = (value: number): string => String(value).padStart(2, '0')
-  return `${String(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }

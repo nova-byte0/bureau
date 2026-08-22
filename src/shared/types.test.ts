@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { draftIn, gmailThreadKey, googleEventKey, replyHeading } from './types'
+import { draftIn, gmailThreadKey, googleEventKey, isoDate, replyHeading, sameDay } from './types'
 
 /**
  * The two sides of the bridge have to agree about where a draft lives: main
@@ -95,5 +95,49 @@ describe('the keys a note claims things with', () => {
   it('names the provider, not just the id', () => {
     expect(gmailThreadKey('abc')).toBe('gmail:abc')
     expect(googleEventKey('abc')).toBe('google:abc')
+  })
+})
+
+/**
+ * A day is the other thing both sides have to agree about: main names the
+ * daily note and stamps frontmatter with `isoDate`, and the window compares a
+ * task's day against the same string. Both were written twice before they
+ * moved here, so what these pin down is the local-time answer.
+ */
+describe('isoDate', () => {
+  it('formats a date the way the filename needs it', () => {
+    expect(isoDate(new Date(2026, 7, 21))).toBe('2026-08-21')
+  })
+
+  it('pads single-digit months and days', () => {
+    expect(isoDate(new Date(2026, 0, 5))).toBe('2026-01-05')
+  })
+
+  it('uses local time, so a late evening is still today', () => {
+    // 23:30 local on the 21st must not become the 22nd via UTC.
+    expect(isoDate(new Date(2026, 7, 21, 23, 30))).toBe('2026-08-21')
+  })
+
+  it('uses local time in the early morning too', () => {
+    expect(isoDate(new Date(2026, 7, 21, 0, 30))).toBe('2026-08-21')
+  })
+
+  it('is the day you are standing in, not the day in Greenwich', () => {
+    expect(isoDate(new Date(2026, 0, 1, 23, 30))).toBe('2026-01-01')
+  })
+})
+
+describe('sameDay', () => {
+  it('is true across the whole of one day', () => {
+    expect(sameDay(new Date(2026, 7, 21, 0, 1), new Date(2026, 7, 21, 23, 59))).toBe(true)
+  })
+
+  it('is false either side of midnight, an hour apart', () => {
+    expect(sameDay(new Date(2026, 7, 21, 23, 30), new Date(2026, 7, 22, 0, 30))).toBe(false)
+  })
+
+  it('does not confuse the same day of a different month or year', () => {
+    expect(sameDay(new Date(2026, 7, 21), new Date(2026, 8, 21))).toBe(false)
+    expect(sameDay(new Date(2025, 7, 21), new Date(2026, 7, 21))).toBe(false)
   })
 })

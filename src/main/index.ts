@@ -58,7 +58,7 @@ import {
   search,
   tagIndex,
 } from './search'
-import { gmailThreadKey, googleEventKey } from '../shared/types'
+import { gmailThreadKey, googleEventKey, isoDate } from '../shared/types'
 import { DEFAULT_CONFIG, configFile, loadConfig, saveConfig, withGoogleClient } from './config'
 import type { IndexedNote } from './vault'
 import {
@@ -69,7 +69,6 @@ import {
   threadNoteText,
   withFrontmatterKey,
   withReplySection,
-  isoDate,
   createNote,
   ensureVault,
   indexNote,

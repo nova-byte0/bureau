@@ -151,6 +151,39 @@ export function wikiLinkTarget(inner: string): string {
  * the rules in main compare two tasks by it. Per ARCHITECTURE, a helper moves
  * to shared when it gets a second caller, exactly as `wikiLinkTarget` did.
  */
+/**
+ * A day, as YYYY-MM-DD.
+ *
+ * Local time, not UTC. At eleven at night your daily note should be today's,
+ * not tomorrow's, and a note filed under the wrong day is worse than useless.
+ *
+ * Shared because both sides need it and needed it in the same words: main
+ * names the daily note and stamps frontmatter with this, and the window
+ * compares a task's day against it. It was written twice, once as `isoDay`.
+ */
+export function isoDate(when: Date): string {
+  const year = String(when.getFullYear()).padStart(4, '0')
+  const month = String(when.getMonth() + 1).padStart(2, '0')
+  const day = String(when.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+/**
+ * Two instants on the same calendar day, locally.
+ *
+ * Local rather than UTC for the same reason as `isoDate`, and it is not
+ * `isoDate(a) === isoDate(b)` because that builds two strings to answer a
+ * question about three numbers. Written twice before this: once for when a
+ * message arrived, once for when a note was last edited.
+ */
+export function sameDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  )
+}
+
 export function plainTaskText(text: string): string {
   return text.replace(/\[\[([^\]]+)\]\]/g, (_all, inner: string) => {
     const pipe = inner.indexOf('|')

@@ -3,7 +3,7 @@ import type { FSWatcher } from 'chokidar'
 import { mkdir, open, readFile, readdir, rename, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import type { CalendarEvent, MailThread, ParsedNote, VaultNote } from '../shared/types'
-import { draftIn, replyHeading } from '../shared/types'
+import { draftIn, isoDate, replyHeading } from '../shared/types'
 import { parseNote } from './parse'
 
 const MARKDOWN = '.md'
@@ -402,19 +402,6 @@ export const DAILY_TEMPLATE = 'templates/daily.md'
 
 const STARTER_TEMPLATE = ['# {{date}}', '', '- [ ] ', ''].join('\n')
 
-/**
- * Today, as YYYY-MM-DD.
- *
- * Local time, not UTC. At eleven at night your daily note should be today's,
- * not tomorrow's, and a note filed under the wrong day is worse than useless.
- */
-export function isoDate(when: Date): string {
-  const year = String(when.getFullYear()).padStart(4, '0')
-  const month = String(when.getMonth() + 1).padStart(2, '0')
-  const day = String(when.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
 /** The only substitution the template understands. */
 export function fillTemplate(template: string, date: string): string {
   return template.split('{{date}}').join(date)
@@ -504,11 +491,11 @@ export function eventNoteText(event: CalendarEvent, key: string): string {
   const end = new Date(event.end)
   const readable = Number.isNaN(start.getTime()) ? null : start
 
-  const front = [`event: '${key}'`]
-  if (readable !== null) front.push(`date: '${isoDate(readable)}'`)
+  const front = [`event: ${yamlQuoted(key)}`]
+  if (readable !== null) front.push(`date: ${yamlQuoted(isoDate(readable))}`)
   if (readable !== null && !event.allDay) {
-    front.push(`start: '${clockTime(readable)}'`)
-    if (!Number.isNaN(end.getTime())) front.push(`end: '${clockTime(end)}'`)
+    front.push(`start: ${yamlQuoted(clockTime(readable))}`)
+    if (!Number.isNaN(end.getTime())) front.push(`end: ${yamlQuoted(clockTime(end))}`)
   }
 
   return attachedNoteText(front, event.title, '#meeting')

@@ -7,7 +7,7 @@
  */
 
 import type { MailThread, ThreadMessage } from '../shared/types'
-import { gmailThreadKey } from '../shared/types'
+import { gmailThreadKey, sameDay } from '../shared/types'
 
 export interface MailRow {
   readonly id: string
@@ -21,14 +21,6 @@ export interface MailRow {
   readonly unread: boolean
   /** Null for a thread of one, which is most of them. */
   readonly replies: string | null
-}
-
-function sameDay(a: Date, b: Date): boolean {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  )
 }
 
 /**

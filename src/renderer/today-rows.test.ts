@@ -4,7 +4,6 @@ import { plainTaskText } from '../shared/types'
 import {
   eventRows,
   formatTime,
-  isoDay,
   taskDayLabel,
   taskRows,
   todayLabel,
@@ -227,17 +226,6 @@ describe('taskRows', () => {
 
   it('has nothing to show for no tasks', () => {
     expect(taskRows([], '2026-08-21')).toEqual([])
-  })
-})
-
-describe('isoDay', () => {
-  it('writes the local date the way the daily notes are named', () => {
-    expect(isoDay(new Date(2026, 7, 3, 23, 45))).toBe('2026-08-03')
-  })
-
-  it('is the day you are standing in, not the day in Greenwich', () => {
-    const lateAtNight = new Date(2026, 0, 1, 23, 30)
-    expect(isoDay(lateAtNight)).toBe('2026-01-01')
   })
 })
 

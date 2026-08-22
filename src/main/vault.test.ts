@@ -18,7 +18,6 @@ import {
   withReplySection,
   yamlQuoted,
   fillTemplate,
-  isoDate,
   openDailyNote,
   ensureVault,
   fileNameFor,
@@ -628,25 +627,6 @@ describe('renameNote', () => {
 
   it('returns null when the note is not there', async () => {
     expect(await renameNote(vault, join(vault, 'Missing.md'), 'Anything')).toBeNull()
-  })
-})
-
-describe('isoDate', () => {
-  it('formats a date the way the filename needs it', () => {
-    expect(isoDate(new Date(2026, 7, 21))).toBe('2026-08-21')
-  })
-
-  it('pads single-digit months and days', () => {
-    expect(isoDate(new Date(2026, 0, 5))).toBe('2026-01-05')
-  })
-
-  it('uses local time, so a late evening is still today', () => {
-    // 23:30 local on the 21st must not become the 22nd via UTC.
-    expect(isoDate(new Date(2026, 7, 21, 23, 30))).toBe('2026-08-21')
-  })
-
-  it('uses local time in the early morning too', () => {
-    expect(isoDate(new Date(2026, 7, 21, 0, 30))).toBe('2026-08-21')
   })
 })
 

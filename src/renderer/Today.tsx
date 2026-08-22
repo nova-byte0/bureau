@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import type { CalendarEvent, GoogleStatus, TodayEvents, TodayTask } from '../shared/types'
-import { eventRows, isoDay, taskRows, todayLabel, todaySummary } from './today-rows'
+import { isoDate } from '../shared/types'
+import { eventRows, taskRows, todayLabel, todaySummary } from './today-rows'
 
 /**
  * The day, and the first screen in Bureau that shows something you did not
@@ -40,7 +41,7 @@ export function Today({
   readonly onOpenEventNote: (event: CalendarEvent) => void
 }): ReactElement {
   const rows = today?.state === 'events' ? eventRows(today.events, now, eventNotes) : []
-  const tasksToDo = taskRows(tasks, isoDay(now))
+  const tasksToDo = taskRows(tasks, isoDate(now))
 
   return (
     <section className="today">
