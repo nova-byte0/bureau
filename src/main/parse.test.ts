@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseNote } from './parse'
+import { bodyStartOf, frontmatterEnd, parseNote } from './parse'
 
 /** Fixtures read better as lines than as one escaped string. */
 function note(...lines: readonly string[]): string {
@@ -294,5 +294,43 @@ describe('robustness', () => {
 
   it('always returns a title', () => {
     expect(parseNote('', 'fallback').title).toBe('fallback')
+  })
+})
+
+/**
+ * Where the frontmatter stops is one question, and rewriting a key in a note
+ * used to ask it a second time in `vault.ts`. These are the cases the two
+ * copies both had to get right, now asked of the one that is left.
+ */
+describe('frontmatterEnd', () => {
+  it('finds the closing line of a block', () => {
+    expect(frontmatterEnd(['---', 'title: A', '---', '', 'Body'])).toBe(2)
+  })
+
+  it('accepts the other closing marker YAML allows', () => {
+    expect(frontmatterEnd(['---', 'title: A', '...', 'Body'])).toBe(2)
+  })
+
+  it('is null when the file does not open with one', () => {
+    expect(frontmatterEnd(['# A note', '', '---'])).toBeNull()
+  })
+
+  it('is null for an opening rule that never closes', () => {
+    expect(frontmatterEnd(['---', 'title: A', 'and then nothing'])).toBeNull()
+  })
+
+  it('is null for an empty file', () => {
+    expect(frontmatterEnd([])).toBeNull()
+  })
+
+  it('agrees with bodyStartOf, which is why it is exported', () => {
+    const lines = ['---', 'title: A', '---', 'Body']
+    expect(bodyStartOf(lines.join('\n'))).toBe((frontmatterEnd(lines) ?? -1) + 1)
+  })
+
+  it('agrees with bodyStartOf when there is no block either', () => {
+    const lines = ['# A note', 'Body']
+    expect(bodyStartOf(lines.join('\n'))).toBe(0)
+    expect(frontmatterEnd(lines)).toBeNull()
   })
 })

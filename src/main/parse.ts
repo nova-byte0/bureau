@@ -47,35 +47,48 @@ function closesFence(open: Fence, candidate: Fence, line: string): boolean {
 }
 
 /**
+ * The line a `---` block at the top of the file closes on, or null.
+ *
+ * Null covers both ways there is no block: a file that does not open with
+ * `---`, and an opening `---` that is never closed — which is a horizontal
+ * rule followed by a note, not frontmatter waiting for its end.
+ *
+ * Exported because where the frontmatter stops is one question with one
+ * answer. Rewriting a key in a note asked it separately for a while, and the
+ * two agreed only for as long as nobody edited either of them.
+ */
+export function frontmatterEnd(lines: readonly string[]): number | null {
+  if (lines[0]?.trim() !== '---') return null
+  for (let at = 1; at < lines.length; at += 1) {
+    const line = lines[at]?.trim()
+    if (line === '---' || line === '...') return at
+  }
+  return null
+}
+
+/**
  * A `---` block at the very top of the file, parsed as YAML.
  *
  * Anything that is not a plain mapping — a list, a bare string, or YAML that
  * does not parse at all — is treated as no frontmatter rather than an error.
+ * The body still starts after the block: unreadable frontmatter is not body.
  */
 function readFrontmatter(lines: readonly string[]): {
   data: Record<string, unknown> | null
   bodyStart: number
 } {
-  if (lines[0]?.trim() !== '---') return { data: null, bodyStart: 0 }
+  const closing = frontmatterEnd(lines)
+  if (closing === null) return { data: null, bodyStart: 0 }
 
-  for (let i = 1; i < lines.length; i += 1) {
-    const line = lines[i]?.trim()
-    if (line !== '---' && line !== '...') continue
-
-    let parsed: unknown
-    try {
-      parsed = parseYaml(lines.slice(1, i).join('\n'))
-    } catch {
-      return { data: null, bodyStart: i + 1 }
-    }
-
-    const isMapping = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-    return { data: isMapping ? (parsed as Record<string, unknown>) : null, bodyStart: i + 1 }
+  let parsed: unknown
+  try {
+    parsed = parseYaml(lines.slice(1, closing).join('\n'))
+  } catch {
+    return { data: null, bodyStart: closing + 1 }
   }
 
-  // An opening --- that is never closed is not frontmatter, it is a horizontal
-  // rule followed by a note.
-  return { data: null, bodyStart: 0 }
+  const isMapping = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+  return { data: isMapping ? (parsed as Record<string, unknown>) : null, bodyStart: closing + 1 }
 }
 
 function frontmatterTitle(data: Record<string, unknown> | null): string | null {

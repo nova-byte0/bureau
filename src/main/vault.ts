@@ -4,7 +4,7 @@ import { mkdir, open, readFile, readdir, rename, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import type { CalendarEvent, MailThread, ParsedNote, VaultNote } from '../shared/types'
 import { draftIn, isoDate, replyHeading } from '../shared/types'
-import { parseNote } from './parse'
+import { frontmatterEnd, parseNote } from './parse'
 
 const MARKDOWN = '.md'
 
@@ -630,16 +630,6 @@ export function withFrontmatterKey(text: string, key: string, value: string | nu
     return body.join(newline)
   }
   return ['---', ...kept, '---', ...body].join(newline)
-}
-
-/** The line the frontmatter block closes on, or null when there is no block. */
-function frontmatterEnd(lines: readonly string[]): number | null {
-  if (lines[0]?.trim() !== '---') return null
-  for (let at = 1; at < lines.length; at += 1) {
-    const line = lines[at]?.trim()
-    if (line === '---' || line === '...') return at
-  }
-  return null
 }
 
 /** Is this line the key we are replacing, rather than one that merely starts like it? */
