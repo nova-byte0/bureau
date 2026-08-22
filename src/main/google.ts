@@ -237,9 +237,27 @@ export function parseTokens(text: string): GoogleTokens | null {
   return { accessToken, refreshToken, expiresAt, email, scopes }
 }
 
+/**
+ * The five characters that would otherwise let text become markup.
+ *
+ * Everything on the callback page is written here except the error code, which
+ * comes off the query string of a request this app did not make. The `state`
+ * check runs first and is 32 random bytes, so reaching this with a chosen code
+ * means already knowing the secret — but the escaping is a line and the reason
+ * it is safe is three, which is the wrong ratio to argue with.
+ */
+export function escapeHtml(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+}
+
 /** What the browser tab says once it has done its job. */
 function callbackPage(message: string): string {
-  const body = `<p>${message}</p>`
+  const body = `<p>${escapeHtml(message)}</p>`
   return `<!doctype html><meta charset="utf-8"><title>Bureau</title><body style="font: 16px system-ui; margin: 4rem auto; max-width: 28rem">${body}</body>`
 }
 

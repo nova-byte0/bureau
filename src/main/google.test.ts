@@ -8,6 +8,7 @@ import {
   hasScope,
   describeAuthError,
   emailFrom,
+  escapeHtml,
   needsRefresh,
   parseCallback,
   parseEvents,
@@ -143,6 +144,24 @@ describe('describeAuthError', () => {
 
   it('still says something useful for a code it has never seen', () => {
     expect(describeAuthError('invented_error')).toContain('invented_error')
+  })
+})
+
+describe('escapeHtml', () => {
+  it('leaves text that is only text alone', () => {
+    expect(escapeHtml('Access was not granted.')).toBe('Access was not granted.')
+  })
+
+  it('turns a tag into the characters someone typed', () => {
+    expect(escapeHtml('<script>alert(1)</script>')).toBe('&lt;script&gt;alert(1)&lt;/script&gt;')
+  })
+
+  it('escapes the ampersand first, or the escapes escape each other', () => {
+    expect(escapeHtml('&lt;')).toBe('&amp;lt;')
+  })
+
+  it('escapes both quotes, which is what closes an attribute', () => {
+    expect(escapeHtml(`"x" 'y'`)).toBe('&quot;x&quot; &#39;y&#39;')
   })
 })
 
