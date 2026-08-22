@@ -46,7 +46,6 @@ export interface SettingsPatch {
   /** Only the commands whose key you have changed. The rest keep their own. */
   readonly hotkeys?: Readonly<Record<string, WrittenHotkey>>
   readonly googleClientId?: string | null
-  readonly googleClientSecret?: string | null
 }
 
 /** Where things are, for a screen that tells you rather than making you look. */

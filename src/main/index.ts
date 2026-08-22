@@ -816,13 +816,15 @@ function settingsFromWindow(value: unknown, current: AppConfig): AppConfig {
     next = { ...next, hotkeys: kept }
   }
 
-  // Null is a real value here — it is how you take a client id back out again.
-  for (const field of ['googleClientId', 'googleClientSecret'] as const) {
-    if (!(field in patch)) continue
-    const written = patch[field]
-    if (written === null) next = { ...next, [field]: null }
+  // Null is a real value here — it is how you take the client id back out
+  // again. The client secret is deliberately not in this list: a desktop app
+  // cannot keep one, `ARCHITECTURE.md` says why, and a field on a settings
+  // screen is how something stops being treated as public.
+  if ('googleClientId' in patch) {
+    const written = patch['googleClientId']
+    if (written === null) next = { ...next, googleClientId: null }
     else if (typeof written === 'string') {
-      next = { ...next, [field]: written.trim() === '' ? null : written.trim() }
+      next = { ...next, googleClientId: written.trim() === '' ? null : written.trim() }
     }
   }
 
