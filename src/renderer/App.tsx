@@ -20,6 +20,7 @@ import { Mail } from './Mail'
 import { Today } from './Today'
 import type { EditorView } from '@codemirror/view'
 import { Editor, jumpToLine } from './editor/Editor'
+import type { FormatAction } from './editor/format'
 import { applyFormat } from './editor/format'
 import type { WikiLinkContext } from './editor/wikilink'
 import type { SearchResult } from '../shared/types'
@@ -517,6 +518,18 @@ export function App(): ReactElement {
     })
   }, [])
 
+  /**
+   * Formatting, from the toolbar or from the keyboard.
+   *
+   * One function rather than two callers doing the same null check, because
+   * both surfaces act on the same editor and there is no note open to format
+   * when there is no view.
+   */
+  const format = useCallback((action: FormatAction): void => {
+    const view = editorView.current
+    if (view !== null) applyFormat(view, action)
+  }, [])
+
   const commands = useMemo<readonly Command[]>(
     () => [
       { id: 'note.new', label: 'New note', hotkey: { key: 'n', ctrl: true }, run: newNote },
@@ -578,10 +591,30 @@ export function App(): ReactElement {
         run: toggleBacklinks,
       },
       {
+        /*
+         * Ctrl-B is bold in every editor there has ever been, so the sidebar
+         * gives it up and takes the binding VS Code uses for the same job.
+         */
         id: 'sidebar.toggle',
         label: 'Toggle notes sidebar',
-        hotkey: { key: 'b', ctrl: true },
+        hotkey: { key: '\\', ctrl: true },
         run: toggleSidebar,
+      },
+      {
+        id: 'format.bold',
+        label: 'Bold',
+        hotkey: { key: 'b', ctrl: true },
+        run: () => {
+          format('bold')
+        },
+      },
+      {
+        id: 'format.italic',
+        label: 'Italic',
+        hotkey: { key: 'i', ctrl: true },
+        run: () => {
+          format('italic')
+        },
       },
       ...(google.action === null
         ? []
@@ -621,6 +654,7 @@ export function App(): ReactElement {
       toggleMailView,
       toggleSidebar,
       toggleBacklinks,
+      format,
       google,
       onGoogle,
       selected,
@@ -941,10 +975,7 @@ export function App(): ReactElement {
               onGraph: toggleGraphView,
             }}
             saveState={saveState}
-            onFormat={(action) => {
-              const view = editorView.current
-              if (view !== null) applyFormat(view, action)
-            }}
+            onFormat={format}
             rename={{
               active: renaming,
               draft: draftName,

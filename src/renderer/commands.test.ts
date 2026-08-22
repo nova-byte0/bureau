@@ -41,6 +41,10 @@ describe('hotkeyMatches', () => {
   it('matches an unmodified key', () => {
     expect(hotkeyMatches(press('escape'), { key: 'escape' })).toBe(true)
   })
+
+  it('matches a key that is punctuation, which the sidebar now uses', () => {
+    expect(hotkeyMatches(press('\\', { ctrlKey: true }), { key: '\\', ctrl: true })).toBe(true)
+  })
 })
 
 describe('formatHotkey', () => {
@@ -54,6 +58,10 @@ describe('formatHotkey', () => {
 
   it('leaves a named key alone', () => {
     expect(formatHotkey({ key: 'escape' })).toBe('escape')
+  })
+
+  it('names a punctuation key as itself', () => {
+    expect(formatHotkey({ key: '\\', ctrl: true })).toBe('Ctrl \\')
   })
 })
 

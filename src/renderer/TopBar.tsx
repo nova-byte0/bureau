@@ -16,14 +16,19 @@ export interface RenameControls {
   readonly onCancel: () => void
 }
 
+/**
+ * The keys are on the buttons because a hotkey nobody can see is not a hotkey.
+ * The two that have one are the two everybody already expects to have one.
+ */
 const FORMAT_BUTTONS: readonly {
   readonly action: FormatAction
   readonly label: string
   readonly glyph: string
+  readonly key?: string
 }[] = [
   { action: 'heading', label: 'Heading', glyph: 'H' },
-  { action: 'bold', label: 'Bold', glyph: 'B' },
-  { action: 'italic', label: 'Italic', glyph: 'I' },
+  { action: 'bold', label: 'Bold', glyph: 'B', key: 'Ctrl B' },
+  { action: 'italic', label: 'Italic', glyph: 'I', key: 'Ctrl I' },
   { action: 'code', label: 'Code', glyph: '</>' },
   { action: 'bullet', label: 'Bullet list', glyph: '•' },
   { action: 'task', label: 'Task', glyph: '☑' },
@@ -103,7 +108,7 @@ export function TopBar({
               type="button"
               className="tool"
               aria-label={button.label}
-              title={button.label}
+              title={button.key === undefined ? button.label : `${button.label} (${button.key})`}
               onMouseDown={(event) => {
                 // Keep focus in the editor, so the selection the button is
                 // about to act on is still there when it acts.
