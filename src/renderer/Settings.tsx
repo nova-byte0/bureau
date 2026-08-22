@@ -28,11 +28,11 @@ export function Settings({
   readonly refused: string | null
 }): ReactElement {
   return (
-    <section className="today settings">
-      <header className="today__head">
+    <section className="screen settings">
+      <header className="screen__head">
         <div>
-          <h1 className="today__date">Settings</h1>
-          <p className="today__summary">
+          <h1 className="screen__date">Settings</h1>
+          <p className="screen__summary">
             Kept in a plain JSON file you can read, and edit by hand if you would rather.
           </p>
         </div>
@@ -40,7 +40,7 @@ export function Settings({
 
       {groups.map((group) => (
         <section key={group.id} className="settings__group">
-          <h2 className="today__heading">{group.title}</h2>
+          <h2 className="screen__heading">{group.title}</h2>
           {group.rows.map((row) => (
             <SettingLine
               key={row.id}

@@ -85,11 +85,11 @@ export function Mail({
   const rows = inbox?.state === 'threads' ? mailRows(inbox.threads, now) : []
 
   return (
-    <section className="today">
-      <header className="today__head">
+    <section className="screen">
+      <header className="screen__head">
         <div>
-          <h1 className="today__date">Waiting on you</h1>
-          {inbox?.state === 'threads' && <p className="today__summary">{mailSummary(rows)}</p>}
+          <h1 className="screen__date">Waiting on you</h1>
+          {inbox?.state === 'threads' && <p className="screen__summary">{mailSummary(rows)}</p>}
         </div>
         {status.state === 'connected' && inbox?.state !== 'unauthorised' && (
           <button type="button" className="button" onClick={onRefresh} disabled={loading}>
@@ -99,14 +99,14 @@ export function Mail({
       </header>
 
       {status.state !== 'connected' ? (
-        <p className="today__note">
+        <p className="screen__note">
           Bureau is not reading any mail yet.{' '}
           {status.state === 'unconfigured' ? (
             <>Settings is where you put the Google client id it needs.</>
           ) : (
             <button
               type="button"
-              className="button button--quiet today__inline"
+              className="button button--quiet screen__inline"
               onClick={onConnect}
             >
               Connect an account
@@ -114,25 +114,25 @@ export function Mail({
           )}
         </p>
       ) : inbox === null ? (
-        <p className="today__note">Looking…</p>
+        <p className="screen__note">Looking…</p>
       ) : inbox.state === 'unauthorised' ? (
         // Not a failure: the account works, and reading mail was simply never
         // agreed to. It wants a button rather than an apology.
-        <p className="today__note">
+        <p className="screen__note">
           This account is connected, but has not been asked about mail yet. Reconnecting will ask
           for permission to read it.{' '}
-          <button type="button" className="button button--quiet today__inline" onClick={onConnect}>
+          <button type="button" className="button button--quiet screen__inline" onClick={onConnect}>
             Reconnect
           </button>
         </p>
       ) : inbox.state === 'error' ? (
-        <p className="today__note today__note--failed">{inbox.message}</p>
+        <p className="screen__note screen__note--failed">{inbox.message}</p>
       ) : rows.length === 0 ? (
-        <p className="today__note">
+        <p className="screen__note">
           Nothing is waiting on a reply. The inbox is somebody else&rsquo;s problem.
         </p>
       ) : (
-        <ul className="today__list">
+        <ul className="screen__list">
           {rows.map((row) => (
             <li key={row.id}>
               <button
@@ -199,19 +199,19 @@ function ThreadPane({
   const subject = conversation?.state === 'thread' ? conversation.thread.subject : thread.subject
 
   return (
-    <section className="today">
-      <header className="today__head">
+    <section className="screen">
+      <header className="screen__head">
         <div>
           <button type="button" className="button button--quiet thread__back" onClick={onClose}>
             ← Waiting on you
           </button>
-          <h1 className="today__date">{subject}</h1>
-          {rows.length > 0 && <p className="today__summary">{threadSummary(rows)}</p>}
+          <h1 className="screen__date">{subject}</h1>
+          {rows.length > 0 && <p className="screen__summary">{threadSummary(rows)}</p>}
         </div>
         <span className="thread__actions">
           <button
             type="button"
-            className="today__note-link"
+            className="screen__note-link"
             title="Write the reply in a note. Bureau cannot send it, and never will."
             disabled={rows.length === 0}
             onClick={() => {
@@ -223,7 +223,7 @@ function ThreadPane({
           </button>
           <button
             type="button"
-            className={hasNote ? 'today__note-link today__note-link--has' : 'today__note-link'}
+            className={hasNote ? 'screen__note-link screen__note-link--has' : 'screen__note-link'}
             title={hasNote ? 'Open the note about this thread' : 'Write a note about this thread'}
             onClick={() => {
               onOpenNote(thread)
@@ -233,7 +233,7 @@ function ThreadPane({
           </button>
           <button
             type="button"
-            className="today__open"
+            className="screen__open"
             title="Open this thread in Gmail"
             onClick={() => {
               onOpenLink(gmailLink(thread.id, account))
@@ -245,17 +245,17 @@ function ThreadPane({
       </header>
 
       {loading || conversation === null ? (
-        <p className="today__note">Opening…</p>
+        <p className="screen__note">Opening…</p>
       ) : conversation.state === 'unauthorised' ? (
-        <p className="today__note">
+        <p className="screen__note">
           This account has not been asked about mail yet, so there is nothing to read here.
         </p>
       ) : conversation.state === 'error' ? (
-        <p className="today__note today__note--failed">{conversation.message}</p>
+        <p className="screen__note screen__note--failed">{conversation.message}</p>
       ) : rows.length === 0 ? (
-        <p className="today__note">There is nothing in this thread.</p>
+        <p className="screen__note">There is nothing in this thread.</p>
       ) : (
-        <ol className="today__list">
+        <ol className="screen__list">
           {rows.map((row) => {
             const open = row.open !== toggled.includes(row.id)
             return (

@@ -1081,16 +1081,22 @@ body {
   font-weight: 600;
 }
 
-/* ---- today -------------------------------------------------------------- */
+/* ---- the full-area screens ---------------------------------------------- *
+ * `screen__*` is the shell four screens share: Today, Mail, a mail thread and
+ * Settings all open with `<section className="screen">` and use the same head,
+ * date, summary and heading. It was called `today__*` because Today was the
+ * first one, and a stranger grepping it found four unrelated screens.
+ *
+ * `today__*` below is what really is Today's alone: an event, a task, a time.  */
 
-.today {
+.screen {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   padding: 1.5rem 2rem;
 }
 
-.today__head {
+.screen__head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -1099,30 +1105,30 @@ body {
   border-bottom: 1px solid var(--rule);
 }
 
-.today__date {
+.screen__date {
   margin: 0;
   font-family: ui-serif, Georgia, 'Times New Roman', serif;
   font-size: 1.4rem;
   font-weight: 500;
 }
 
-.today__summary {
+.screen__summary {
   margin: 0.2rem 0 0;
   color: var(--ink-quiet);
   font-size: 0.85rem;
 }
 
-.today__note {
+.screen__note {
   margin: 1.5rem 0 0;
   color: var(--ink-quiet);
   font-size: 0.9rem;
 }
 
-.today__note--failed {
+.screen__note--failed {
   color: var(--alarm);
 }
 
-.today__inline {
+.screen__inline {
   display: inline;
   padding: 0;
   font-size: inherit;
@@ -1130,7 +1136,7 @@ body {
   text-decoration: underline;
 }
 
-.today__list {
+.screen__list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1188,7 +1194,7 @@ body {
   color: var(--ochre);
 }
 
-.today__open {
+.screen__open {
   flex: none;
   font: inherit;
   font-size: 0.8rem;
@@ -1200,7 +1206,7 @@ body {
   cursor: pointer;
 }
 
-.today__open:hover {
+.screen__open:hover {
   background: var(--rule);
   color: var(--ink);
 }
@@ -1219,7 +1225,7 @@ body {
   margin-top: 2rem;
 }
 
-.today__heading {
+.screen__heading {
   margin: 0 0 0.25rem;
   font-size: 0.75rem;
   font-weight: 600;
@@ -1275,7 +1281,7 @@ body {
 /* The join: a meeting, and the note about it. Says which it will do before
    you click, because a button that sometimes creates and sometimes opens and
    looks the same either way is one you press cautiously. */
-.today__note-link {
+.screen__note-link {
   flex: none;
   font: inherit;
   font-size: 0.75rem;
@@ -1287,13 +1293,13 @@ body {
   cursor: pointer;
 }
 
-.today__note-link:hover {
+.screen__note-link:hover {
   border-style: solid;
   border-color: var(--accent);
   color: var(--ink);
 }
 
-.today__note-link--has {
+.screen__note-link--has {
   border-style: solid;
   color: var(--accent);
 }

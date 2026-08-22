@@ -44,11 +44,11 @@ export function Today({
   const tasksToDo = taskRows(tasks, isoDate(now))
 
   return (
-    <section className="today">
-      <header className="today__head">
+    <section className="screen">
+      <header className="screen__head">
         <div>
-          <h1 className="today__date">{todayLabel(now)}</h1>
-          {today?.state === 'events' && <p className="today__summary">{todaySummary(rows)}</p>}
+          <h1 className="screen__date">{todayLabel(now)}</h1>
+          {today?.state === 'events' && <p className="screen__summary">{todaySummary(rows)}</p>}
         </div>
         {status.state === 'connected' && (
           <button type="button" className="button" onClick={onRefresh} disabled={loading}>
@@ -58,14 +58,14 @@ export function Today({
       </header>
 
       {status.state !== 'connected' ? (
-        <p className="today__note">
+        <p className="screen__note">
           Bureau is not reading a calendar yet.{' '}
           {status.state === 'unconfigured' ? (
             <>Settings is where you put the Google client id it needs.</>
           ) : (
             <button
               type="button"
-              className="button button--quiet today__inline"
+              className="button button--quiet screen__inline"
               onClick={onConnect}
             >
               Connect one
@@ -73,15 +73,15 @@ export function Today({
           )}
         </p>
       ) : today === null ? (
-        <p className="today__note">Looking…</p>
+        <p className="screen__note">Looking…</p>
       ) : today.state === 'error' ? (
         // Nothing is cached, so there is no yesterday to fall back to. Saying
         // so is the honest answer and the one that cannot mislead.
-        <p className="today__note today__note--failed">{today.message}</p>
+        <p className="screen__note screen__note--failed">{today.message}</p>
       ) : rows.length === 0 ? (
-        <p className="today__note">Nothing is booked. The day is yours.</p>
+        <p className="screen__note">Nothing is booked. The day is yours.</p>
       ) : (
-        <ol className="today__list">
+        <ol className="screen__list">
           {rows.map((row) => (
             <li key={row.id} className={`today__event today__event--${row.phase}`}>
               <span className="today__time">{row.time}</span>
@@ -92,7 +92,7 @@ export function Today({
               <button
                 type="button"
                 className={
-                  row.hasNote ? 'today__note-link today__note-link--has' : 'today__note-link'
+                  row.hasNote ? 'screen__note-link screen__note-link--has' : 'screen__note-link'
                 }
                 title={
                   row.hasNote
@@ -108,7 +108,7 @@ export function Today({
               {row.url !== null && (
                 <button
                   type="button"
-                  className="today__open"
+                  className="screen__open"
                   title="Open in Google Calendar"
                   onClick={() => {
                     if (row.url !== null) onOpenLink(row.url)
@@ -123,13 +123,13 @@ export function Today({
       )}
 
       <section className="today__tasks">
-        <h2 className="today__heading">Still open</h2>
+        <h2 className="screen__heading">Still open</h2>
         {tasksToDo.length === 0 ? (
           // Not "0 tasks": an empty list here means the last week of daily
           // notes has nothing outstanding in it, which is worth saying plainly.
-          <p className="today__note">Nothing outstanding in the last week of daily notes.</p>
+          <p className="screen__note">Nothing outstanding in the last week of daily notes.</p>
         ) : (
-          <ul className="today__list">
+          <ul className="screen__list">
             {tasksToDo.map((row) => (
               <li key={row.id} className="today__task">
                 <button
