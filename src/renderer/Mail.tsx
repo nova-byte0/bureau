@@ -102,7 +102,7 @@ export function Mail({
         <p className="today__note">
           Bureau is not reading any mail yet.{' '}
           {status.state === 'unconfigured' ? (
-            <>There is no Google client id in the config file.</>
+            <>Settings is where you put the Google client id it needs.</>
           ) : (
             <button
               type="button"

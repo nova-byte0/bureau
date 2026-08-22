@@ -61,7 +61,7 @@ export function Today({
         <p className="today__note">
           Bureau is not reading a calendar yet.{' '}
           {status.state === 'unconfigured' ? (
-            <>There is no Google client id in the config file.</>
+            <>Settings is where you put the Google client id it needs.</>
           ) : (
             <button
               type="button"

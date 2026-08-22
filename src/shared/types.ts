@@ -76,9 +76,9 @@ export interface AppConfig {
    */
   readonly backlinksVisible: boolean
   /**
-   * The OAuth client this copy of Bureau signs in as. Null until you put one
-   * here by hand, which is deliberate: Bureau has no preferences screen, and
-   * a connector is not a good enough reason to grow one.
+   * The OAuth client this copy of Bureau signs in as. Null until you give it
+   * one, on the Settings screen or by editing this file. Not a secret and not
+   * treated as one: `ARCHITECTURE.md` says why a desktop app cannot have one.
    */
   readonly googleClientId: string | null
   /**
@@ -114,8 +114,9 @@ export type GoogleStatus =
 /**
  * A note as the window needs to know about it.
  *
- * The title is the filename for now. Once the parser lands it will come from
- * frontmatter or the first heading, and only fall back to the filename.
+ * The title comes from the frontmatter or the first heading, and falls back to
+ * the filename. Which is why renaming is seeded with the filename rather than
+ * with this: they are not always the same string.
  */
 export interface VaultNote {
   /** Absolute, and the only thing main will accept when asked to open one. */

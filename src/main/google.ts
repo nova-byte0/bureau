@@ -25,9 +25,9 @@ const USERINFO_ENDPOINT = 'https://www.googleapis.com/oauth2/v3/userinfo'
 /**
  * Read the calendar, and learn which account this is.
  *
- * The calendar scope is asked for now even though nothing reads a calendar
- * yet, because adding a scope later means sending you through consent again.
- * The email scope exists so the app can say *which* account is connected: a
+ * Read-only, and asked for once: adding a scope later means sending you
+ * through consent again, so the set is decided here rather than grown. The
+ * email scope exists so the app can say *which* account is connected: a
  * connection you cannot see is the same mistake as a hotkey with no button.
  */
 export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'

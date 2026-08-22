@@ -31,8 +31,9 @@ describe('describeGoogleAccount', () => {
     expect(view.action?.kind).toBe('connect')
   })
 
-  it('tells you which file to put the client id in, rather than hiding it', () => {
+  it('names both ways in, and hides neither', () => {
     const view = describeGoogleAccount({ state: 'unconfigured', configFile: CONFIG_FILE }, false)
+    expect(view.hint).toContain('Settings')
     expect(view.hint).toContain(CONFIG_FILE)
     expect(view.hint).toContain('googleClientId')
   })

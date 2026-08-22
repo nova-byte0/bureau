@@ -69,12 +69,13 @@ export function describeGoogleAccount(
   }
 
   if (status.state === 'unconfigured') {
-    // The path is shown rather than hidden in a tooltip. There is no
-    // preferences screen and there is not going to be one for this, so the
-    // only way in is a file — and a file you are not told about is not a way in.
+    // Settings has a field for the client id, and the path is still shown
+    // rather than hidden in a tooltip: the file is the other way in, it is
+    // where the value ends up either way, and a file you are not told about is
+    // not a way in at all.
     return {
       line: 'Calendar not set up',
-      hint: `Add a googleClientId to ${status.configFile}, then check again.`,
+      hint: `Add an OAuth client id in Settings, or googleClientId to ${status.configFile}, then check again.`,
       action: RECHECK,
     }
   }
