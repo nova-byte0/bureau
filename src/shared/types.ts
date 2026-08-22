@@ -549,8 +549,9 @@ export interface BureauApi {
   /**
    * Make an empty note under a name nothing else is using, and return it.
    * No name is asked for: the note titles itself once you write a heading.
+   *
+   * Optionally named, for a `[[link]]` to a note that does not exist yet.
    */
-  /** Optionally named, for a `[[link]]` to a note that does not exist yet. */
   readonly createNote: (title?: string) => Promise<VaultNote | null>
   /**
    * Send a note to the Recycle Bin, after asking. False when it was refused,
@@ -562,12 +563,12 @@ export interface BureauApi {
    * window names a note, never a path. Null when refused.
    */
   readonly renameNote: (path: string, title: string) => Promise<VaultNote | null>
-  /** Today's note, made from the vault's template the first time each day. */
   /**
    * Nest a note under another, or take it back out with null. Writes one line
    * of the child's own frontmatter and moves no files.
    */
   readonly setNoteParent: (childPath: string, parentTitle: string | null) => Promise<boolean>
+  /** Today's note, made from the vault's template the first time each day. */
   readonly openDailyNote: () => Promise<VaultNote | null>
   /** Whether a Google account is connected, and which one. */
   readonly getGoogleStatus: () => Promise<GoogleStatus>

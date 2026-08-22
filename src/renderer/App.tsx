@@ -1121,13 +1121,7 @@ export function App(): ReactElement {
     }
   }, [recordingKey, commands, hotkeyOverrides, saveSettings, stopRecording])
 
-  /**
-   * The screen as data, rebuilt whenever anything it shows changes.
-   *
-   * Everything here is either a value the screen displays or something it can
-   * ask the app to do. Which settings exist, and in what order, is decided in
-   * `settings-rows.ts` — this only supplies the answers.
-   */
+  /** The notes list as a tree, from what each note says its parent is. */
   const tree = useMemo(() => noteTree(notes, parents, linkTargets), [notes, parents, linkTargets])
 
   /** The nesting as paths, for asking whether a drop would make a loop. */
@@ -1158,6 +1152,13 @@ export function App(): ReactElement {
   /** What each command answers to, in words, for anything that names a key. */
   const keyLabels = useMemo(() => hotkeyLabels(commands), [commands])
 
+  /**
+   * The settings screen as data, rebuilt whenever anything it shows changes.
+   *
+   * Everything here is either a value the screen displays or something it can
+   * ask the app to do. Which settings exist, and in what order, is decided in
+   * `settings-rows.ts` — this only supplies the answers.
+   */
   const settings = useMemo(
     () =>
       settingsGroups(

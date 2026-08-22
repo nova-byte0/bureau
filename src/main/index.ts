@@ -494,13 +494,6 @@ async function connectGoogle(): Promise<GoogleStatus> {
 }
 
 /**
- * Today's events, fetched now and kept nowhere.
- *
- * Nothing is written to disk and nothing is held between calls: this is a view
- * of somebody else's data, and the failure mode stays "shows nothing" rather
- * than "shows something that stopped being true on Tuesday".
- */
-/**
  * A live access token, or the reason there is not one.
  *
  * Two features want this now, and the seven-day expiry has to be handled the
@@ -526,6 +519,13 @@ async function liveAccessToken(): Promise<{ token: string } | { problem: string 
   return { token: outcome.tokens.accessToken }
 }
 
+/**
+ * Today's events, fetched now and kept nowhere.
+ *
+ * Nothing is written to disk and nothing is held between calls: this is a view
+ * of somebody else's data, and the failure mode stays "shows nothing" rather
+ * than "shows something that stopped being true on Tuesday".
+ */
 async function todayEvents(): Promise<TodayEvents> {
   try {
     const access = await liveAccessToken()
@@ -875,13 +875,6 @@ function registerHandlers(): void {
     return readMailThread(threadId)
   })
 
-  /**
-   * Your own tasks, from your own notes, with no network involved.
-   *
-   * Separate from the events on purpose: Google being unreachable must not
-   * take the rest of the day off the screen. One half can fail while the other
-   * still shows.
-   */
   ipcMain.handle('vault:event-notes', (): Readonly<Record<string, string>> =>
     notesClaiming(noteIndex, 'event'),
   )
@@ -962,6 +955,13 @@ function registerHandlers(): void {
     return openEventNote(wanted)
   })
 
+  /**
+   * Your own tasks, from your own notes, with no network involved.
+   *
+   * Separate from the events on purpose: Google being unreachable must not
+   * take the rest of the day off the screen. One half can fail while the other
+   * still shows.
+   */
   ipcMain.handle('vault:today-tasks', (): readonly TodayTask[] => {
     const now = new Date()
     const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (DAILY_TASK_DAYS - 1))
@@ -1214,10 +1214,11 @@ function registerHandlers(): void {
     scheduleConfigSave()
   })
 
-  // The window is our own code, but it is still the untrusted side of the
-  // bridge. Anything that arrives over IPC gets checked before it is stored.
   /**
    * Everything a settings screen may change, in one channel.
+   *
+   * The window is our own code, but it is still the untrusted side of the
+   * bridge, so anything that arrives here is checked before it is stored.
    *
    * The config goes back so the window never has to guess what was accepted:
    * what it gets is what is now true, including the fields it did not send and
