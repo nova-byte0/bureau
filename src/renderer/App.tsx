@@ -27,6 +27,8 @@ import {
 } from './commands'
 import type { GoogleActionKind } from './google-account'
 import { describeGoogleAccount } from './google-account'
+import type { MainView, ViewRequest } from './main-view'
+import { nextView } from './main-view'
 import { Mail } from './Mail'
 import { Today } from './Today'
 import type { EditorView } from '@codemirror/view'
@@ -57,23 +59,6 @@ import { Noticed } from './panels/Noticed'
 import { Overlay } from './overlays/Overlay'
 
 type OpenOverlay = 'palette' | 'switcher' | 'search' | null
-
-/**
- * What the main area is showing: the note, or one of the screens that take its
- * place.
- *
- * One value rather than one boolean each. They were always meant to be
- * exclusive and nothing enforced it — every function that opened a screen
- * cleared the other four by hand, which is four chances to forget now and a
- * fifth every time a screen is added. It had already been forgotten once, in
- * the place hardest to notice: opening a note from the sidebar set the note
- * and left the screen standing in front of it, so clicking a note did nothing
- * you could see.
- *
- * `editor` is the ground state rather than "none of the others", because the
- * note is what this app is for and the screens are what temporarily cover it.
- */
-type MainView = 'editor' | 'today' | 'mail' | 'graph' | 'settings' | 'colophon'
 
 /** Long enough that typing does not fire a search per keystroke. */
 const SEARCH_DEBOUNCE_MS = 120
@@ -232,7 +217,12 @@ export function App(): ReactElement {
    */
   const showNote = useCallback(
     (note: VaultNote, line?: number): void => {
-      setMainView('editor')
+      // The same decision as every other route, asked the same way. A
+      // functional update rather than `requestView` only because this is
+      // declared before the loaders that one needs; a note asks for no fetch
+      // and closes no thread, which `main-view.test.ts` pins so that staying
+      // out of `requestView` cannot quietly start costing something.
+      setMainView((current) => nextView(current, { kind: 'note' }).view)
       if (note.path === selected?.path) return
       // The line is part of opening a note, not a setting that outlives it: a
       // search hit passes one and everything else passes none, which clears the
@@ -370,7 +360,7 @@ export function App(): ReactElement {
         // Open, but a screen is standing in front of it, so there is no editor
         // to move. It gets built at the line instead when it comes back.
         setStartLine(line)
-        setMainView('editor')
+        setMainView((current) => nextView(current, { kind: 'note' }).view)
         return
       }
 
@@ -492,35 +482,6 @@ export function App(): ReactElement {
     setThreadLoading(false)
   }, [])
 
-  /**
-   * Open a screen, or put the note back if that screen is the one already up.
-   *
-   * Where five functions used to clear four flags each, there is one value to
-   * set — so the only thing a screen has to say for itself is which one it is
-   * and what it needs fetching. Closing the thread is unconditional: leaving
-   * one open behind a screen you have left means coming back to a message
-   * instead of to the list you were triaging.
-   */
-  const toggleTodayView = useCallback((): void => {
-    closeThread()
-    if (mainView === 'today') {
-      setMainView('editor')
-      return
-    }
-    setMainView('today')
-    // The fetch hangs off the click rather than off an effect watching the
-    // view: an effect would fire a render to start a render, and would refetch
-    // on anything else that changed while the screen was open.
-    loadToday()
-  }, [mainView, loadToday, closeThread])
-
-  const toggleGraphView = useCallback((): void => {
-    closeThread()
-    // The one screen with nothing to fetch on the way in. Its own effect
-    // rebuilds the layout whenever the vault changes underneath it.
-    setMainView(mainView === 'graph' ? 'editor' : 'graph')
-  }, [mainView, closeThread])
-
   const loadMail = useCallback((): void => {
     setMailLoading(true)
     setMailAt(new Date())
@@ -539,6 +500,91 @@ export function App(): ReactElement {
         setMailLoading(false)
       })
   }, [])
+
+  /**
+   * The figures the colophon shows.
+   *
+   * The catch is not defensive habit. This channel is newer than the app, so a
+   * hot-reloaded window can be a build ahead of the main process answering it,
+   * and an unknown channel rejects. Landing on null shows the colophon without
+   * its figures, which is the right amount of broken.
+   */
+  const loadTally = useCallback((): void => {
+    void window.bureau
+      .getTally()
+      .then(setTally)
+      .catch(() => {
+        setTally(null)
+      })
+  }, [])
+
+  /**
+   * Ask the main area to show something, and pay for it.
+   *
+   * `nextView` decides *what* — which screen, whether pressing a button again
+   * puts the note back, whether an open thread closes — and is a tested
+   * function in `main-view.ts` because this is where a case gets forgotten.
+   * It was forgotten once already, in five parallel booleans, and the symptom
+   * was a click that did nothing you could see.
+   *
+   * What is left here is only the doing: the fetch a screen needs on the way
+   * in, hung off the request rather than off an effect watching the view. An
+   * effect would fire a render to start a render, and would refetch on
+   * anything else that changed while the screen was open.
+   */
+  const requestView = useCallback(
+    (request: ViewRequest): void => {
+      const change = nextView(mainView, request)
+      if (change.closesThread) closeThread()
+      setMainView(change.view)
+
+      // A switch with no default: a fetch added to `ViewFetch` and not handled
+      // here will not compile.
+      switch (change.fetch) {
+        case 'today':
+          loadToday()
+          break
+        case 'mail':
+          loadMail()
+          break
+        case 'paths':
+          // Asked for on the way in rather than on startup: nothing else needs
+          // them, and a screen nobody has opened should cost nothing.
+          void window.bureau.getPaths().then(setPaths)
+          break
+        case 'tally':
+          loadTally()
+          break
+        case null:
+          break
+      }
+    },
+    [mainView, closeThread, loadToday, loadMail, loadTally],
+  )
+
+  const toggleTodayView = useCallback((): void => {
+    requestView({ kind: 'toggle', view: 'today' })
+  }, [requestView])
+
+  const toggleGraphView = useCallback((): void => {
+    requestView({ kind: 'toggle', view: 'graph' })
+  }, [requestView])
+
+  const toggleMailView = useCallback((): void => {
+    requestView({ kind: 'toggle', view: 'mail' })
+  }, [requestView])
+
+  const openSettingsView = useCallback((): void => {
+    requestView({ kind: 'toggle', view: 'settings' })
+  }, [requestView])
+
+  /**
+   * Opened rather than toggled, unlike the four with a button: the only way in
+   * is to type its name, and typing it again means you want it.
+   */
+  const openColophon = useCallback((): void => {
+    requestView({ kind: 'open', view: 'colophon' })
+  }, [requestView])
 
   /**
    * Leave the mail view for the note, the way a meeting already does: you
@@ -568,58 +614,8 @@ export function App(): ReactElement {
       })
   }, [])
 
-  const toggleMailView = useCallback((): void => {
-    closeThread()
-    if (mainView === 'mail') {
-      setMainView('editor')
-      return
-    }
-    setMainView('mail')
-    loadMail()
-  }, [mainView, loadMail, closeThread])
-
   const theme = config?.theme ?? 'dark'
   const hotkeyOverrides = config?.hotkeys ?? EMPTY_HOTKEYS
-
-  /**
-   * Settings takes the main area, so opening it closes whatever had it. The
-   * paths are asked for on the way in rather than on startup: nothing else
-   * needs them, and a screen nobody has opened should cost nothing.
-   */
-  const openSettingsView = useCallback((): void => {
-    closeThread()
-    if (mainView === 'settings') {
-      setMainView('editor')
-      return
-    }
-    setMainView('settings')
-    void window.bureau.getPaths().then(setPaths)
-  }, [mainView, closeThread])
-
-  /**
-   * Open the drawer.
-   *
-   * The tally is fetched from the click rather than from an effect watching a
-   * flag, the same as Today and Mail — oxlint refuses setState called
-   * synchronously inside an effect, and the reason is sound.
-   *
-   * The catch is not defensive habit. This channel is newer than the app, so a
-   * hot-reloaded window can be a build ahead of the main process answering it,
-   * and an unknown channel rejects. Landing on null shows the colophon without
-   * its figures, which is the right amount of broken.
-   */
-  const openColophon = useCallback((): void => {
-    closeThread()
-    // Opened rather than toggled, unlike the four with a button: the only way
-    // in is to type its name, and typing it again means you want it.
-    setMainView('colophon')
-    void window.bureau
-      .getTally()
-      .then(setTally)
-      .catch(() => {
-        setTally(null)
-      })
-  }, [closeThread])
 
   const google = useMemo(
     () => describeGoogleAccount(googleStatus, connecting),
@@ -1303,7 +1299,7 @@ export function App(): ReactElement {
         <Colophon
           tally={tally}
           onClose={() => {
-            setMainView('editor')
+            requestView({ kind: 'open', view: 'editor' })
           }}
         />
       )
