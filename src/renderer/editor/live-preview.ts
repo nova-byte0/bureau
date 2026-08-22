@@ -285,6 +285,12 @@ const blockDecorations = StateField.define<DecorationSet>({
   provide: (field) => EditorView.decorations.from(field),
 })
 
+/** Is this node the address half of a `[text](url)`, rather than an address on its own? */
+function insideLink(node: SyntaxNodeRef): boolean {
+  const parent = node.node.parent
+  return parent !== null && (parent.name === 'Link' || parent.name === 'Image')
+}
+
 /** Lines the selection touches, which keep showing their raw markdown. */
 function activeLines(state: EditorState): Set<number> {
   const lines = new Set<number>()
@@ -383,6 +389,18 @@ export function decorationsFor(state: EditorState, from: number, to: number): Ra
         )
         return
       }
+      /*
+       * A bare address is its own text.
+       *
+       * Hiding the URL of `[text](url)` leaves the text behind, which is the
+       * whole point. Hiding a bare `https://example.com`, or a plain email
+       * address, leaves nothing at all — so the line you wrote quietly loses a
+       * word the moment your cursor moves off it. Both arrive as a `URL` node;
+       * only one of them has a `Link` above it holding the words to fall back
+       * on.
+       */
+      if (node.name === 'URL' && !insideLink(node)) return
+
       if (HIDDEN_MARKS.has(node.name)) {
         const scope = revealScope(node)
         if (touched(scope.start, scope.end)) return

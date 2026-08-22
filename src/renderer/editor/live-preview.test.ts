@@ -528,3 +528,38 @@ describe('the decorations that change the height of the document', () => {
     }
   })
 })
+
+describe('an address written on its own', () => {
+  /**
+   * Found by looking at a note rather than at a test: the reply heading of a
+   * draft ends in an email address, and on screen it ended in nothing.
+   *
+   * Both a bare address and the target of `[text](url)` arrive as a `URL`
+   * node. Hiding the second leaves the words behind; hiding the first leaves
+   * an empty space where something you typed used to be. This had been true of
+   * every bare link in every note since live preview shipped.
+   */
+  const away = (doc: string): string[] =>
+    replaced(`${doc}\nelsewhere`, doc.length + 5).map((r) => r.text)
+
+  it('keeps a bare web address visible', () => {
+    expect(away('See https://example.com now')).not.toContain('https://example.com')
+  })
+
+  it('keeps a bare email address visible', () => {
+    expect(away('Ask jane@example.com about it')).not.toContain('jane@example.com')
+  })
+
+  it('keeps the address in a draft reply heading, which is where this was found', () => {
+    expect(away('## Reply to jane@example.com')).not.toContain('jane@example.com')
+  })
+
+  it('still hides the target of a link that has words of its own', () => {
+    expect(away('A [proper link](https://example.com) here')).toContain('https://example.com')
+  })
+
+  it('still shows the words of that link', () => {
+    const doc = 'A [proper link](https://example.com) here'
+    expect(away(doc)).not.toContain('proper link')
+  })
+})
