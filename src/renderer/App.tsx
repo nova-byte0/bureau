@@ -58,6 +58,23 @@ import { Overlay } from './overlays/Overlay'
 
 type OpenOverlay = 'palette' | 'switcher' | 'search' | null
 
+/**
+ * What the main area is showing: the note, or one of the screens that take its
+ * place.
+ *
+ * One value rather than one boolean each. They were always meant to be
+ * exclusive and nothing enforced it — every function that opened a screen
+ * cleared the other four by hand, which is four chances to forget now and a
+ * fifth every time a screen is added. It had already been forgotten once, in
+ * the place hardest to notice: opening a note from the sidebar set the note
+ * and left the screen standing in front of it, so clicking a note did nothing
+ * you could see.
+ *
+ * `editor` is the ground state rather than "none of the others", because the
+ * note is what this app is for and the screens are what temporarily cover it.
+ */
+type MainView = 'editor' | 'today' | 'mail' | 'graph' | 'settings' | 'colophon'
+
 /** Long enough that typing does not fire a search per keystroke. */
 const SEARCH_DEBOUNCE_MS = 120
 
@@ -117,13 +134,10 @@ export function App(): ReactElement {
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [tagged, setTagged] = useState<readonly VaultNote[]>([])
   const [unwritten, setUnwritten] = useState<readonly string[]>([])
-  // The main area normally holds the editor. The graph is the one thing so
-  // far that takes it over rather than sitting beside it.
-  const [showGraph, setShowGraph] = useState(false)
-  // The drawer at the back. Reached by typing its name into the palette and
-  // no other way, so nothing in the chrome ever mentions it. The tally is null
-  // until it has been asked for, and stays null if main is too old to answer.
-  const [showColophon, setShowColophon] = useState(false)
+  // Which of the six things the main area is showing. See MainView.
+  const [mainView, setMainView] = useState<MainView>('editor')
+  // The colophon's figures. Null until it has been asked for, and null still
+  // if main is too old a build to answer.
   const [tally, setTally] = useState<VaultTally | null>(null)
 
   // What the app noticed about the vault, for the panel beside the editor.
@@ -134,9 +148,6 @@ export function App(): ReactElement {
   // then only after something we did could have changed it.
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus>({ state: 'disconnected' })
   const [connecting, setConnecting] = useState(false)
-  // Today takes over the main area like the graph does. Both are screens about
-  // something other than the note you are reading, so neither sits beside it.
-  const [showToday, setShowToday] = useState(false)
   const [today, setToday] = useState<TodayEvents | null>(null)
   const [todayTasks, setTodayTasks] = useState<readonly TodayTask[]>([])
   // Which events already have a note, read out of frontmatter by main.
@@ -146,7 +157,6 @@ export function App(): ReactElement {
   // out from this rather than from the clock, so the screen and the answer
   // always agree — and pressing Refresh is what moves it on.
   const [todayAt, setTodayAt] = useState(() => new Date())
-  const [showMail, setShowMail] = useState(false)
   const [mail, setMail] = useState<MailInbox | null>(null)
   const [mailLoading, setMailLoading] = useState(false)
   const [mailAt, setMailAt] = useState(() => new Date())
@@ -161,9 +171,8 @@ export function App(): ReactElement {
   // anything for the copy button to copy. Answered from the text when a note
   // opens and again on every save, rather than on every keystroke.
   const [hasDraft, setHasDraft] = useState(false)
-  // Settings takes over the main area like the others. Where the app keeps its
-  // files is asked for once, when the screen is first opened.
-  const [showSettings, setShowSettings] = useState(false)
+  // Where the app keeps its files, for the About group on the settings screen.
+  // Asked for once, when that screen is first opened.
   const [paths, setPaths] = useState<AppPaths | null>(null)
   // The command whose next key press is being listened for, and why the last
   // one was not taken.
@@ -208,16 +217,37 @@ export function App(): ReactElement {
     [selected, flush],
   )
 
+  /**
+   * Put a note in front of you, whatever was there before.
+   *
+   * Every route into a note ends here: the sidebar, a link, a search result,
+   * the New note button, a meeting, a mail thread. Before there was one place,
+   * each of those had to remember to close whichever screen happened to be
+   * open, and the sidebar was the one that forgot.
+   *
+   * A note that is already open is not re-read. Clearing the text and setting
+   * the same note back would leave the screen on "Opening…" for ever: the
+   * effect that fetches a note watches `selected`, and nothing has changed for
+   * it to notice. So all that happens is that you are looking at it again.
+   */
+  const showNote = useCallback(
+    (note: VaultNote): void => {
+      setMainView('editor')
+      if (note.path === selected?.path) return
+      setText(null)
+      setSelected(note)
+    },
+    [selected],
+  )
+
   /** Opening a different note writes the current one first, or edits are lost. */
   const selectNote = useCallback(
     (note: VaultNote): void => {
-      if (note.path === selected?.path) return
       void flush().then(() => {
-        setText(null)
-        setSelected(note)
+        showNote(note)
       })
     },
-    [selected, flush],
+    [flush, showNote],
   )
 
   const startRename = useCallback((): void => {
@@ -305,7 +335,7 @@ export function App(): ReactElement {
   }, [sidebarMode, notes])
 
   useEffect(() => {
-    if (!showGraph) return
+    if (mainView !== 'graph') return
     let cancelled = false
     void window.bureau.getGraph().then((found) => {
       if (!cancelled) setGraph(found)
@@ -313,7 +343,7 @@ export function App(): ReactElement {
     return () => {
       cancelled = true
     }
-  }, [showGraph, notes])
+  }, [mainView, notes])
 
   // The last answer is kept in state, but an emptied box shows nothing rather
   // than the results of the query you just deleted.
@@ -326,20 +356,26 @@ export function App(): ReactElement {
       if (note === undefined) return
 
       if (note.path === selected?.path) {
-        // Already open: move the cursor rather than rebuilding the editor,
-        // which would throw away the undo history to go nowhere.
         const view = editorView.current
-        if (view !== null) jumpToLine(view, line)
+        if (view !== null) {
+          // Already open and on screen: move the cursor rather than rebuilding
+          // the editor, which would throw away the undo history to go nowhere.
+          jumpToLine(view, line)
+          return
+        }
+        // Open, but a screen is standing in front of it, so there is no editor
+        // to move. It gets built at the line instead when it comes back.
+        setStartLine(line)
+        setMainView('editor')
         return
       }
 
       void flush().then(() => {
         setStartLine(line)
-        setText(null)
-        setSelected(note)
+        showNote(note)
       })
     },
-    [notes, selected, flush],
+    [notes, selected, flush, showNote],
   )
 
   /**
@@ -357,19 +393,17 @@ export function App(): ReactElement {
         const existing = linkTargets[target.trim().toLowerCase()]
         const open = existing === undefined ? undefined : notes.find((n) => n.path === existing)
         if (open !== undefined) {
-          setText(null)
-          setSelected(open)
+          showNote(open)
           return
         }
 
         const created = await window.bureau.createNote(target)
         if (created === null) return
-        setText(null)
-        setSelected(created)
+        showNote(created)
       }
       void run()
     },
-    [flush, linkTargets, notes],
+    [flush, linkTargets, notes, showNote],
   )
 
   const wiki = useMemo<WikiLinkContext>(
@@ -404,11 +438,10 @@ export function App(): ReactElement {
       await flush()
       const created = await window.bureau.createNote()
       if (created === null) return
-      setText(null)
-      setSelected(created)
+      showNote(created)
     }
     void run()
-  }, [flush])
+  }, [flush, showNote])
 
   /** Today's note, whether or not it exists yet. The default home for anything. */
   const openToday = useCallback((): void => {
@@ -416,11 +449,10 @@ export function App(): ReactElement {
       await flush()
       const today = await window.bureau.openDailyNote()
       if (today === null) return
-      setText(null)
-      setSelected(today)
+      showNote(today)
     }
     void run()
-  }, [flush])
+  }, [flush, showNote])
 
   const loadToday = useCallback((): void => {
     setTodayLoading(true)
@@ -458,38 +490,33 @@ export function App(): ReactElement {
   }, [])
 
   /**
-   * All three take over the main area, so opening one closes the others.
+   * Open a screen, or put the note back if that screen is the one already up.
    *
-   * The fetch hangs off the click rather than off an effect watching the flag:
-   * an effect would fire a render to start a render, and it would also refetch
-   * on anything else that happened to change while the view was open.
+   * Where five functions used to clear four flags each, there is one value to
+   * set — so the only thing a screen has to say for itself is which one it is
+   * and what it needs fetching. Closing the thread is unconditional: leaving
+   * one open behind a screen you have left means coming back to a message
+   * instead of to the list you were triaging.
    */
   const toggleTodayView = useCallback((): void => {
-    setShowSettings(false)
-    setShowColophon(false)
     closeThread()
-    if (showToday) {
-      setShowToday(false)
+    if (mainView === 'today') {
+      setMainView('editor')
       return
     }
-    setShowGraph(false)
-    setShowMail(false)
-    setShowToday(true)
+    setMainView('today')
+    // The fetch hangs off the click rather than off an effect watching the
+    // view: an effect would fire a render to start a render, and would refetch
+    // on anything else that changed while the screen was open.
     loadToday()
-  }, [showToday, loadToday, closeThread])
+  }, [mainView, loadToday, closeThread])
 
   const toggleGraphView = useCallback((): void => {
-    setShowSettings(false)
-    setShowColophon(false)
     closeThread()
-    if (showGraph) {
-      setShowGraph(false)
-      return
-    }
-    setShowToday(false)
-    setShowMail(false)
-    setShowGraph(true)
-  }, [showGraph, closeThread])
+    // The one screen with nothing to fetch on the way in. Its own effect
+    // rebuilds the layout whenever the vault changes underneath it.
+    setMainView(mainView === 'graph' ? 'editor' : 'graph')
+  }, [mainView, closeThread])
 
   const loadMail = useCallback((): void => {
     setMailLoading(true)
@@ -518,11 +545,9 @@ export function App(): ReactElement {
     (note: VaultNote | null): void => {
       if (note === null) return
       closeThread()
-      setShowMail(false)
-      setText(null)
-      setSelected(note)
+      showNote(note)
     },
-    [closeThread],
+    [closeThread, showNote],
   )
 
   const openThread = useCallback((thread: MailThread): void => {
@@ -541,18 +566,14 @@ export function App(): ReactElement {
   }, [])
 
   const toggleMailView = useCallback((): void => {
-    setShowSettings(false)
-    setShowColophon(false)
     closeThread()
-    if (showMail) {
-      setShowMail(false)
+    if (mainView === 'mail') {
+      setMainView('editor')
       return
     }
-    setShowToday(false)
-    setShowGraph(false)
-    setShowMail(true)
+    setMainView('mail')
     loadMail()
-  }, [showMail, loadMail, closeThread])
+  }, [mainView, loadMail, closeThread])
 
   const theme = config?.theme ?? 'dark'
   const hotkeyOverrides = config?.hotkeys ?? EMPTY_HOTKEYS
@@ -563,16 +584,14 @@ export function App(): ReactElement {
    * needs them, and a screen nobody has opened should cost nothing.
    */
   const openSettingsView = useCallback((): void => {
-    setShowSettings((open) => {
-      if (open) return false
-      setShowToday(false)
-      setShowGraph(false)
-      setShowMail(false)
-      setShowColophon(false)
-      void window.bureau.getPaths().then(setPaths)
-      return true
-    })
-  }, [])
+    closeThread()
+    if (mainView === 'settings') {
+      setMainView('editor')
+      return
+    }
+    setMainView('settings')
+    void window.bureau.getPaths().then(setPaths)
+  }, [mainView, closeThread])
 
   /**
    * Open the drawer.
@@ -587,12 +606,10 @@ export function App(): ReactElement {
    * its figures, which is the right amount of broken.
    */
   const openColophon = useCallback((): void => {
-    setShowSettings(false)
-    setShowToday(false)
-    setShowMail(false)
-    setShowGraph(false)
     closeThread()
-    setShowColophon(true)
+    // Opened rather than toggled, unlike the four with a button: the only way
+    // in is to type its name, and typing it again means you want it.
+    setMainView('colophon')
     void window.bureau
       .getTally()
       .then(setTally)
@@ -1268,6 +1285,161 @@ export function App(): ReactElement {
 
   const sidebarVisible = config.sidebarVisible
 
+  /**
+   * What goes in the main area, in the order the screens cover each other.
+   *
+   * A function rather than a chain of ternaries eight deep. Each screen is
+   * one line you can read on its own, and the editor is last because it is
+   * what is there when nothing is covering it — including the three states
+   * on the way to it: no note chosen, a note that could not be read, and a
+   * note still being read.
+   */
+  const mainArea = (): ReactElement => {
+    if (mainView === 'colophon') {
+      return (
+        <Colophon
+          tally={tally}
+          onClose={() => {
+            setMainView('editor')
+          }}
+        />
+      )
+    }
+
+    if (mainView === 'settings') {
+      return (
+        <Settings
+          groups={settings}
+          recording={recordingKey}
+          onRecord={startRecording}
+          onCancelRecording={stopRecording}
+          refused={refusedKey}
+        />
+      )
+    }
+
+    if (mainView === 'mail') {
+      return (
+        <Mail
+          status={googleStatus}
+          inbox={mail}
+          loading={mailLoading}
+          now={mailAt}
+          reading={readingThread}
+          conversation={conversation}
+          threadLoading={threadLoading}
+          onRefresh={loadMail}
+          onConnect={() => {
+            onGoogle('connect')
+          }}
+          threadNotes={threadNotes}
+          onOpenThread={openThread}
+          onCloseThread={closeThread}
+          onOpenThreadNote={(thread) => {
+            void window.bureau.openThreadNote(thread).then(openAttachedNote)
+          }}
+          onDraftReply={(thread, quote) => {
+            void window.bureau.openThreadDraft(thread, quote).then(openAttachedNote)
+          }}
+          onOpenLink={(url) => {
+            window.bureau.openExternal(url)
+          }}
+        />
+      )
+    }
+
+    if (mainView === 'today') {
+      return (
+        <Today
+          status={googleStatus}
+          today={today}
+          tasks={todayTasks}
+          eventNotes={eventNotes}
+          loading={todayLoading}
+          now={todayAt}
+          onRefresh={loadToday}
+          onConnect={() => {
+            onGoogle('connect')
+          }}
+          onOpenLink={(url) => {
+            window.bureau.openExternal(url)
+          }}
+          onOpenTask={(path, line) => {
+            openAt(path, line)
+          }}
+          onOpenEventNote={(event) => {
+            void window.bureau.openEventNote(event).then((note) => {
+              if (note !== null) showNote(note)
+            })
+          }}
+        />
+      )
+    }
+
+    if (mainView === 'graph') {
+      return (
+        <Graph
+          graph={graph}
+          selected={selected?.path ?? null}
+          onOpen={(path) => {
+            const note = notes.find((entry) => entry.path === path)
+            if (note !== undefined) selectNote(note)
+          }}
+        />
+      )
+    }
+
+    if (selected === null) {
+      return (
+        <p className="status">
+          {notes.length === 0
+            ? 'This vault is empty. Nothing has been written here yet.'
+            : 'Select a note.'}
+        </p>
+      )
+    }
+
+    if (unreadable) {
+      return (
+        <p className="status status--failed">
+          This note could not be read. It may be open in another program, or on a drive that has
+          gone away.
+          <br />
+          Nothing has been changed, and nothing will be written to it.
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              setUnreadable(false)
+              setReloadToken((token) => token + 1)
+            }}
+          >
+            Try again
+          </button>
+        </p>
+      )
+    }
+
+    if (text === null) {
+      return <p className="status">Opening…</p>
+    }
+
+    return (
+      <Editor
+        key={`${selected.path}:${String(reloadToken)}:${String(startLine ?? 0)}`}
+        initialText={text}
+        onChange={handleChange}
+        onOpenLink={(url) => {
+          window.bureau.openExternal(url)
+        }}
+        viewRef={editorView}
+        wiki={wiki}
+        startLine={startLine}
+        editedAt={editedAt}
+      />
+    )
+  }
+
   return (
     <div className="app">
       <div className="body">
@@ -1344,9 +1516,9 @@ export function App(): ReactElement {
             sidebarVisible={sidebarVisible}
             onToggleSidebar={toggleSidebar}
             views={{
-              today: showToday,
-              mail: showMail,
-              graph: showGraph,
+              today: mainView === 'today',
+              mail: mainView === 'mail',
+              graph: mainView === 'graph',
               onToday: toggleTodayView,
               onMail: toggleMailView,
               onGraph: toggleGraphView,
@@ -1370,127 +1542,7 @@ export function App(): ReactElement {
           />
 
           <div className="content__row">
-            <section className="main">
-              {showColophon ? (
-                <Colophon
-                  tally={tally}
-                  onClose={() => {
-                    setShowColophon(false)
-                  }}
-                />
-              ) : showSettings ? (
-                <Settings
-                  groups={settings}
-                  recording={recordingKey}
-                  onRecord={startRecording}
-                  onCancelRecording={stopRecording}
-                  refused={refusedKey}
-                />
-              ) : showMail ? (
-                <Mail
-                  status={googleStatus}
-                  inbox={mail}
-                  loading={mailLoading}
-                  now={mailAt}
-                  reading={readingThread}
-                  conversation={conversation}
-                  threadLoading={threadLoading}
-                  onRefresh={loadMail}
-                  onConnect={() => {
-                    onGoogle('connect')
-                  }}
-                  threadNotes={threadNotes}
-                  onOpenThread={openThread}
-                  onCloseThread={closeThread}
-                  onOpenThreadNote={(thread) => {
-                    void window.bureau.openThreadNote(thread).then(openAttachedNote)
-                  }}
-                  onDraftReply={(thread, quote) => {
-                    void window.bureau.openThreadDraft(thread, quote).then(openAttachedNote)
-                  }}
-                  onOpenLink={(url) => {
-                    window.bureau.openExternal(url)
-                  }}
-                />
-              ) : showToday ? (
-                <Today
-                  status={googleStatus}
-                  today={today}
-                  tasks={todayTasks}
-                  eventNotes={eventNotes}
-                  loading={todayLoading}
-                  now={todayAt}
-                  onRefresh={loadToday}
-                  onConnect={() => {
-                    onGoogle('connect')
-                  }}
-                  onOpenLink={(url) => {
-                    window.bureau.openExternal(url)
-                  }}
-                  onOpenTask={(path, line) => {
-                    setShowToday(false)
-                    openAt(path, line)
-                  }}
-                  onOpenEventNote={(event) => {
-                    void window.bureau.openEventNote(event).then((note) => {
-                      if (note === null) return
-                      setShowToday(false)
-                      setText(null)
-                      setSelected(note)
-                    })
-                  }}
-                />
-              ) : showGraph ? (
-                <Graph
-                  graph={graph}
-                  selected={selected?.path ?? null}
-                  onOpen={(path) => {
-                    const note = notes.find((entry) => entry.path === path)
-                    if (note === undefined) return
-                    setShowGraph(false)
-                    selectNote(note)
-                  }}
-                />
-              ) : selected === null ? (
-                <p className="status">
-                  {notes.length === 0
-                    ? 'This vault is empty. Nothing has been written here yet.'
-                    : 'Select a note.'}
-                </p>
-              ) : unreadable ? (
-                <p className="status status--failed">
-                  This note could not be read. It may be open in another program, or on a drive that
-                  has gone away.
-                  <br />
-                  Nothing has been changed, and nothing will be written to it.
-                  <button
-                    type="button"
-                    className="button"
-                    onClick={() => {
-                      setUnreadable(false)
-                      setReloadToken((token) => token + 1)
-                    }}
-                  >
-                    Try again
-                  </button>
-                </p>
-              ) : text === null ? (
-                <p className="status">Opening…</p>
-              ) : (
-                <Editor
-                  key={`${selected.path}:${String(reloadToken)}:${String(startLine ?? 0)}`}
-                  initialText={text}
-                  onChange={handleChange}
-                  onOpenLink={(url) => {
-                    window.bureau.openExternal(url)
-                  }}
-                  viewRef={editorView}
-                  wiki={wiki}
-                  startLine={startLine}
-                  editedAt={editedAt}
-                />
-              )}
-            </section>
+            <section className="main">{mainArea()}</section>
 
             {/*
               One column, two things in it. The panel is drawn when it has
