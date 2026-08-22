@@ -695,18 +695,6 @@ body {
   padding: 0.4rem 0.9rem 0.4rem 2rem;
 }
 
-.note-view__title {
-  margin: 0 0 0.25rem;
-  font-family: ui-serif, Georgia, 'Times New Roman', serif;
-  font-weight: 500;
-}
-
-.note-view__path code {
-  font-family: ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
-  font-size: 0.8rem;
-  color: var(--ink-quiet);
-}
-
 /* ---- overlays ----------------------------------------------------------- */
 
 .overlay-backdrop {
