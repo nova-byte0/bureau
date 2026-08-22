@@ -216,6 +216,75 @@ class EditedWidget extends WidgetType {
   }
 }
 
+/** Is the selection inside, or against the edge of, this span? */
+function touches(state: EditorState, start: number, end: number): boolean {
+  return state.selection.ranges.some((range) => range.from <= end && range.to >= start)
+}
+
+/**
+ * The two decorations that change how tall the document is.
+ *
+ * They live in a state field rather than in the view plugin because CodeMirror
+ * refuses to take block decorations from a plugin, and says so by throwing. A
+ * plugin is handed only the visible range, and a widget or a replacement that
+ * changes the height of the document would move the very lines that range was
+ * measured from — so the editor stops rather than let the two disagree.
+ *
+ * That throw is how this arrived: it landed in the middle of a DOM update,
+ * and the next thing to run was the code that works out where the caret goes.
+ * The caret stayed at the top of the note while the words kept appearing. A
+ * state field sees the whole document, which is exactly what a decision about
+ * the document's shape needs.
+ */
+export function blockDecorationsFor(state: EditorState): Range<Decoration>[] {
+  const found: Range<Decoration>[] = []
+
+  const front = frontMatterRange(state)
+  if (front !== null && !touches(state, front.from, front.to)) {
+    found.push(Decoration.replace({ block: true }).range(front.from, front.to))
+  }
+
+  // When the file was last written, drawn under the note's own heading. The
+  // field is optional so that a state built without it — every test of
+  // everything else here — still works.
+  const editedAt = state.field(editedAtField, false) ?? null
+  if (editedAt !== null) {
+    const spot = editedAnchor(state, front)
+    if (spot !== null) {
+      found.push(
+        Decoration.widget({
+          widget: new EditedWidget(editedLabel(editedAt, new Date())),
+          block: true,
+          side: spot.side,
+        }).range(spot.at),
+      )
+    }
+  }
+
+  return found
+}
+
+/**
+ * Recomputed when the text moves, when the cursor moves, or when the file is
+ * saved. Nothing else can change either of these two decorations, and a state
+ * field that rebuilds itself on every transaction would rebuild a widget on
+ * every keystroke of a note that has neither.
+ */
+const blockDecorations = StateField.define<DecorationSet>({
+  create: (state) => Decoration.set(blockDecorationsFor(state), true),
+  update(value, transaction) {
+    if (
+      !transaction.docChanged &&
+      transaction.startState.selection.eq(transaction.state.selection) &&
+      !transaction.effects.some((effect) => effect.is(setEditedAt))
+    ) {
+      return value
+    }
+    return Decoration.set(blockDecorationsFor(transaction.state), true)
+  },
+  provide: (field) => EditorView.decorations.from(field),
+})
+
 /** Lines the selection touches, which keep showing their raw markdown. */
 function activeLines(state: EditorState): Set<number> {
   const lines = new Set<number>()
@@ -238,8 +307,7 @@ export function decorationsFor(state: EditorState, from: number, to: number): Ra
   const { doc } = state
 
   /** Is the selection inside, or against the edge of, this span? */
-  const touched = (start: number, end: number): boolean =>
-    state.selection.ranges.some((range) => range.from <= end && range.to >= start)
+  const touched = (start: number, end: number): boolean => touches(state, start, end)
 
   /**
    * What has to be touched for a mark to show itself: the element it belongs
@@ -275,30 +343,12 @@ export function decorationsFor(state: EditorState, from: number, to: number): Ra
    */
   const front = frontMatterRange(state)
   const hidden = front !== null && !touched(front.from, front.to) ? front : null
-  if (front !== null && front.from < to && front.to > from) {
-    if (hidden === null) {
-      decorateLines(front.from, front.to, 'cm-md-front-line')
-      found.push(Decoration.mark({ class: 'cm-md-front' }).range(front.from, front.to))
-    } else {
-      found.push(Decoration.replace({ block: true }).range(front.from, front.to))
-    }
-  }
-
-  // When the file was last written, drawn under the note's own heading. The
-  // field is optional so that a state built without it — every test of
-  // everything else here — still works.
-  const editedAt = state.field(editedAtField, false) ?? null
-  if (editedAt !== null) {
-    const spot = editedAnchor(state, front)
-    if (spot !== null && spot.at >= from && spot.at <= to) {
-      found.push(
-        Decoration.widget({
-          widget: new EditedWidget(editedLabel(editedAt, new Date())),
-          block: true,
-          side: spot.side,
-        }).range(spot.at),
-      )
-    }
+  // Only the revealed case is here. Hiding it means replacing several whole
+  // lines, which changes the height of the document, and that is a block
+  // decoration — see `blockDecorationsFor`, which is where those have to live.
+  if (front !== null && hidden === null && front.from < to && front.to > from) {
+    decorateLines(front.from, front.to, 'cm-md-front-line')
+    found.push(Decoration.mark({ class: 'cm-md-front' }).range(front.from, front.to))
   }
 
   syntaxTree(state).iterate({
@@ -442,6 +492,7 @@ export function livePreview(editedAt: number | null): Extension {
   return [
     editedAtField.init(() => editedAt),
     syntaxHighlighting(markdownHighlight),
+    blockDecorations,
     livePreviewPlugin,
     livePreviewTheme,
   ]

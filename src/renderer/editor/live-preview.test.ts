@@ -2,7 +2,15 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import { decorationsFor, editedAnchor, editedLabel, frontMatterRange, urlAt } from './live-preview'
+import {
+  blockDecorationsFor,
+  decorationsFor,
+  editedAnchor,
+  editedAtField,
+  editedLabel,
+  frontMatterRange,
+  urlAt,
+} from './live-preview'
 
 /**
  * These run without a browser. An EditorState parses markdown perfectly well on
@@ -33,6 +41,13 @@ function replaced(doc: string, cursor = 0): { from: number; to: number; text: st
       to: range.to,
       text: doc.slice(range.from, range.to),
     }))
+}
+
+/** The text of what the block decorations replace, in document order. */
+function blocksIn(doc: string, cursor = 0): string[] {
+  return blockDecorationsFor(stateFor(doc, cursor))
+    .filter((range) => range.from !== range.to)
+    .map((range) => doc.slice(range.from, range.to))
 }
 
 /** The CSS classes applied as line decorations, in document order. */
@@ -302,14 +317,13 @@ describe('frontmatter, once you are not in it', () => {
 
   it('is hidden while you are writing somewhere else', () => {
     const away = note.indexOf('text')
-    const hiddenRanges = replaced(note, away).map((range) => range.text)
-    expect(hiddenRanges).toContain(['---', "event: 'google:abc'", '---'].join('\n'))
+    // Hiding it replaces whole lines, which makes it a block decoration, so it
+    // sits with the others that change the height of the document.
+    expect(blocksIn(note, away)).toContain(['---', "event: 'google:abc'", '---'].join('\n'))
   })
 
   it('comes back the moment the cursor is in it', () => {
-    expect(replaced(note, 5).map((range) => range.text)).not.toContain(
-      ['---', "event: 'google:abc'", '---'].join('\n'),
-    )
+    expect(blocksIn(note, 5)).not.toContain(['---', "event: 'google:abc'", '---'].join('\n'))
     expect(lineClasses(note, 5)).toContain('cm-md-front-line')
   })
 
@@ -395,5 +409,122 @@ describe('editedAnchor', () => {
 
   it('does not mistake a hash without a space for a heading', () => {
     expect(anchorFor('#notaheading')).toEqual({ at: 0, side: -1 })
+  })
+})
+
+/** A state that knows when the file was saved, as the real editor always does. */
+function stateWithEdited(doc: string, cursor: number, editedAt: number | null): EditorState {
+  const state = EditorState.create({
+    doc,
+    selection: { anchor: cursor },
+    extensions: [markdown({ base: markdownLanguage }), editedAtField.init(() => editedAt)],
+  })
+  ensureSyntaxTree(state, doc.length, 5000)
+  return state
+}
+
+describe('what may come from the view plugin', () => {
+  /**
+   * The rule CodeMirror enforces by throwing.
+   *
+   * A view plugin is handed only the range that is on screen, so a decoration
+   * that changes the height of the document would move the very lines that
+   * range was measured from. Two kinds do that: a block widget or replacement,
+   * and a replacement that swallows a line break.
+   *
+   * The throw lands in the middle of a DOM update, and the next thing that
+   * would have run is the code that works out where the caret goes — so the
+   * caret stops moving while the words keep appearing. That is how this was
+   * found, and it is why this test exists rather than a comment.
+   */
+  function offenders(doc: string, cursor: number): string[] {
+    // With an edited time, because the real editor always has one by the time
+    // you are typing: the widget that draws it is the block decoration that
+    // every note gets, frontmatter or not.
+    const state = stateWithEdited(doc, cursor, 1_700_000_000_000)
+    const broken: string[] = []
+    for (const range of decorationsFor(state, 0, doc.length)) {
+      const spec: { block?: boolean; class?: string; widget?: unknown } = range.value.spec
+      if (spec.block === true) broken.push(`block decoration at ${String(range.from)}`)
+      if (range.from !== range.to && spec.class === undefined) {
+        if (range.to > state.doc.lineAt(range.from).to) {
+          broken.push(`replacement across a line break at ${String(range.from)}`)
+        }
+      }
+    }
+    return broken
+  }
+
+  const note = [
+    '---',
+    "event: 'google:abc'",
+    'date: 2026-08-21',
+    '---',
+    '',
+    '# A meeting',
+    '',
+    'Some **bold** and *italic* and `code` and a [[Wikilink]].',
+    '',
+    '- [ ] a task',
+    '- [x] a finished one',
+    '',
+    '> a quotation',
+    '> that runs on',
+    '',
+    '```js',
+    'const x = 1',
+    '```',
+    '',
+    'A link: https://example.com/page',
+  ].join('\n')
+
+  it('gives out nothing that changes the height of the document', () => {
+    // Every cursor position, because which decorations exist depends on where
+    // the cursor is, and the crash only needed one of them to be wrong.
+    for (let cursor = 0; cursor <= note.length; cursor += 1) {
+      expect(offenders(note, cursor)).toEqual([])
+    }
+  })
+
+  it('gives out nothing that changes the height of an empty note either', () => {
+    expect(offenders('', 0)).toEqual([])
+  })
+})
+
+describe('the decorations that change the height of the document', () => {
+  /** The widgets, as the labels they draw. */
+  function widgets(doc: string, cursor: number, editedAt: number | null): number[] {
+    return blockDecorationsFor(stateWithEdited(doc, cursor, editedAt))
+      .filter((range) => range.from === range.to)
+      .map((range) => range.from)
+  }
+
+  const note = ['# A note', '', 'and its first line'].join('\n')
+
+  it('draws the edited line under the note title', () => {
+    expect(widgets(note, note.length, 1_700_000_000_000)).toEqual([note.indexOf('\n')])
+  })
+
+  it('draws nothing at all until the edited time is known', () => {
+    expect(widgets(note, note.length, null)).toEqual([])
+  })
+
+  it('draws it above the first line of a note with no title', () => {
+    const untitled = 'just writing'
+    expect(widgets(untitled, 0, 1_700_000_000_000)).toEqual([0])
+  })
+
+  it('leaves a note that is only frontmatter without one', () => {
+    const only = ['---', 'event: x', '---'].join('\n')
+    expect(widgets(only, only.length, 1_700_000_000_000)).toEqual([])
+  })
+
+  it('is a block decoration, which is the whole reason it lives here', () => {
+    const found = blockDecorationsFor(stateWithEdited(note, note.length, 1_700_000_000_000))
+    expect(found.length).toBeGreaterThan(0)
+    for (const range of found) {
+      const spec: { block?: boolean } = range.value.spec
+      expect(spec.block).toBe(true)
+    }
   })
 })
