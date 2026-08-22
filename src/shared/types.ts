@@ -16,6 +16,49 @@ export interface WindowBounds {
 }
 
 /**
+ * Dark or light, and never "whatever the machine says".
+ *
+ * DESIGN.md is emphatic about this: an app that changes colour when the
+ * operating system does is not a designed thing, it is two half-designed
+ * things. So this is a choice you make once, and it is remembered.
+ */
+export type Theme = 'dark' | 'light'
+
+/**
+ * A hotkey as it is written down between runs: `ctrl+shift+f`, `escape`.
+ *
+ * A string rather than the structure, because it goes into a JSON file a
+ * person may open and edit, and `{"key":"f","ctrl":true,"shift":true}` is not
+ * something anybody wants to type.
+ */
+export type WrittenHotkey = string
+
+/**
+ * The parts of the config a settings screen may change.
+ *
+ * One channel that grows by gaining a field rather than a channel per setting,
+ * because the whole point of a settings screen is that more of them arrive.
+ * Every field is still named here and checked in main: the window may change
+ * these and nothing else.
+ */
+export interface SettingsPatch {
+  readonly theme?: Theme
+  /** Only the commands whose key you have changed. The rest keep their own. */
+  readonly hotkeys?: Readonly<Record<string, WrittenHotkey>>
+  readonly googleClientId?: string | null
+  readonly googleClientSecret?: string | null
+}
+
+/** Where things are, for a screen that tells you rather than making you look. */
+export interface AppPaths {
+  readonly configFile: string
+  readonly tokenFile: string
+  readonly userData: string
+  readonly version: string
+  readonly electron: string
+}
+
+/**
  * Machine-specific settings, kept in a small JSON file in Electron's userData.
  * Never notes, and never anything you would miss if this file were deleted.
  */
@@ -38,6 +81,13 @@ export interface AppConfig {
    * — unlike the tokens, which are encrypted.
    */
   readonly googleClientSecret: string | null
+  readonly theme: Theme
+  /**
+   * The hotkeys you have changed, by command id. Absent means the command
+   * keeps the key it ships with, so this file holds your decisions rather
+   * than a copy of every default that would go stale the moment one changed.
+   */
+  readonly hotkeys: Readonly<Record<string, WrittenHotkey>>
 }
 
 /**
@@ -390,6 +440,10 @@ export interface BureauApi {
   readonly acceptSuggestedVault: () => Promise<AppConfig>
   readonly chooseVault: () => Promise<AppConfig>
   readonly getVault: () => Promise<VaultSnapshot>
+  /** Change what the settings screen may change, and get the config back. */
+  readonly saveSettings: (patch: SettingsPatch) => Promise<AppConfig>
+  /** Where the app keeps its things, for the About panel to tell you. */
+  readonly getPaths: () => Promise<AppPaths>
   readonly setSidebarVisible: (visible: boolean) => Promise<void>
   readonly setBacklinksVisible: (visible: boolean) => Promise<void>
   /** The notes whose links resolve to this one. Computed, never stored. */

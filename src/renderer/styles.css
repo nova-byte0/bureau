@@ -2,10 +2,11 @@
  * Warm Bureau, after dark: a reading room at night. Mahogany, low lamplight,
  * a crimson spine and a page of linen on the desk.
  *
- * This is the design, not a theme. There is no light mode and no media query
- * — the app is dark whatever the machine says, and light arrives later as a
- * setting you turn on rather than as something the operating system decides
- * for you. docs/DESIGN.md carries the reasoning.
+ * Dark is the design; light is a setting somebody turned on, which is exactly
+ * the shape DESIGN.md said it would arrive in. There is still no media query
+ * anywhere in this file: the app is whichever one you chose, whatever the
+ * machine says, because a writing app that changes colour when the operating
+ * system does is two half-designed things rather than one designed one.
  *
  * The palette colours are declared once here and never named by a component.
  * Everything else reaches for a role, so a change of palette is a change to
@@ -65,6 +66,55 @@
   font-family: ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
   font-size: 16px;
   line-height: 1.5;
+}
+
+/*
+ * Warm Bureau by daylight.
+ *
+ * The directive describes this one and the dark room was the amendment, so
+ * these are the palette's own values doing their own jobs: linen is the desk
+ * again rather than the page on it, charcoal is the structure and the ink, and
+ * kraft is the recess a card sits in.
+ *
+ * Every role is redefined and none is left to inherit. A theme that changes
+ * half the tokens is how you get charcoal text on a charcoal card in the one
+ * corner nobody looked at.
+ *
+ * There is deliberately no `prefers-color-scheme` here. This is a setting
+ * somebody turns on — see DESIGN.md, which says why at length.
+ */
+:root[data-theme='light'] {
+  /* The desk: linen, as the directive has it. */
+  --ground: #efeae1;
+  /* The cubbies either side, in the palette's own kraft. */
+  --slot: #e5ddcf;
+  /* A card standing in a cubby: paler than the recess, as in the dark room. */
+  --card: #f6f3ee;
+  --rule: #d6cbb8;
+
+  /*
+   * Ink is charcoal, and the quiet one is it thinned rather than greyed —
+   * a warm room has no grey in it.
+   */
+  --ink: #362f28;
+  --ink-bright: var(--charcoal);
+  --ink-quiet: #7d6f5f;
+
+  /*
+   * Both accents come back up from the dark room's shade to the directive's
+   * own: terracotta for the live thing, ochre for what you can act on. Ochre
+   * on linen is legible where the dark room's ochre would be shouting.
+   */
+  --accent: #a8541a;
+  --active: var(--terracotta);
+  --alarm: #a3301c;
+
+  /* Shadows stay charcoal and stay slight. On paper they sit even lower. */
+  --shade: 90, 78, 66;
+  --shadow: 0 1px 2px rgba(var(--shade), 0.18);
+  --shadow-lifted: 0 8px 24px rgba(var(--shade), 0.22);
+
+  color-scheme: light;
 }
 
 * {
@@ -479,42 +529,27 @@ body {
 }
 
 /*
- * The calendar connection sits above the vault path: both are "what this copy
- * of Bureau is pointed at", and neither is about the note you are reading.
+ * The way out of the vault and into the app itself.
+ *
+ * The account and the folder path used to sit here, permanently in front of
+ * the list you actually use. One quiet line at the foot of the column is the
+ * right amount of room for things you set up once.
  */
-.sidebar__account {
-  padding: 0.5rem;
-  border-top: 1px solid var(--rule);
-}
-
-.sidebar__account-line {
-  margin: 0;
+.sidebar__settings {
+  font: inherit;
   font-size: 0.8rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.sidebar__account-hint {
-  margin: 0.15rem 0 0.35rem;
-  color: var(--ink-quiet);
-  font-size: 0.7rem;
-  /* A file path or an error is worth reading in full, so it wraps. */
-  overflow-wrap: anywhere;
-}
-
-.sidebar__vault {
-  margin: 0;
-  padding: 0.5rem 0.5rem 0;
-  border-top: 1px solid var(--rule);
-  color: var(--ink-quiet);
-  font-family: ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
-  font-size: 0.7rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  direction: rtl;
   text-align: left;
+  padding: 0.6rem 0.75rem;
+  border: none;
+  border-top: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-quiet);
+  cursor: pointer;
+}
+
+.sidebar__settings:hover {
+  color: var(--accent);
 }
 
 /*
@@ -1527,4 +1562,173 @@ body {
   overflow-wrap: break-word;
   color: var(--ink-quiet);
   font-size: 0.85rem;
+}
+
+/* ---- settings ------------------------------------------------------------ */
+
+.settings__group {
+  margin-top: 1.75rem;
+}
+
+/*
+ * What it is on the left, what you do about it on the right, and a hairline
+ * between rows rather than a box around each — the shelf, not a stack of
+ * cards. Cards are for things you open; these are things you change.
+ */
+.settings__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2rem;
+  padding: 0.75rem 0.25rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.settings__row--wide {
+  display: block;
+}
+
+.settings__what {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.settings__label {
+  font-size: 0.95rem;
+}
+
+.settings__hint {
+  color: var(--ink-quiet);
+  font-size: 0.78rem;
+  max-width: 44ch;
+}
+
+.settings__control {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* A path or a version: the sort of thing you check character by character. */
+.settings__fact {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.75rem;
+  color: var(--ink-quiet);
+  overflow-wrap: anywhere;
+  max-width: 32rem;
+  text-align: right;
+}
+
+.settings__text {
+  font: inherit;
+  font-size: 0.8rem;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  width: min(28rem, 40vw);
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  background: var(--slot);
+  color: var(--ink);
+}
+
+.settings__text:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* Both options visible and one of them standing in its slot, rather than a
+   dropdown that hides the choice you did not make. */
+.settings__choice {
+  display: flex;
+}
+
+.settings__pick {
+  font: inherit;
+  font-size: 0.82rem;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-quiet);
+  cursor: pointer;
+}
+
+.settings__pick + .settings__pick {
+  border-left: none;
+}
+
+.settings__pick:hover {
+  color: var(--ink);
+}
+
+.settings__pick--on {
+  background: var(--slot);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.settings__pick--on + .settings__pick {
+  border-left: 1px solid var(--accent);
+}
+
+.keys {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+
+.keys__row {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.35rem 0.25rem;
+}
+
+.keys__label {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.88rem;
+}
+
+/* The key itself, drawn as a key: a dashed outline until you have changed it,
+   solid once it is yours, and lit while it is listening. */
+.keys__key {
+  flex: none;
+  min-width: 8rem;
+  font: inherit;
+  font-size: 0.75rem;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  padding: 0.2rem 0.6rem;
+  border: 1px dashed var(--rule);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-quiet);
+  text-align: center;
+  cursor: pointer;
+}
+
+.keys__key:hover {
+  border-style: solid;
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.keys__key--changed {
+  border-style: solid;
+  color: var(--ink);
+}
+
+.keys__key--listening {
+  border-style: solid;
+  border-color: var(--active);
+  color: var(--ink-bright);
+}
+
+.keys__refused {
+  flex: none;
+  color: var(--alarm);
+  font-size: 0.75rem;
 }

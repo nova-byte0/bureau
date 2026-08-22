@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { VaultNote } from '../shared/types'
 import type { FormatAction } from './editor/format'
+import { labelWithKey } from './commands'
 
 /** Whether what you have typed is on disk yet. */
 export type SaveState = 'clean' | 'pending' | 'failed'
@@ -29,17 +30,20 @@ export interface RenameControls {
 
 /**
  * The keys are on the buttons because a hotkey nobody can see is not a hotkey.
- * The two that have one are the two everybody already expects to have one.
+ *
+ * Named by command rather than spelled out, because the keys can be changed
+ * now and a tooltip that still says Ctrl B after you have moved it is worse
+ * than one that says nothing.
  */
 const FORMAT_BUTTONS: readonly {
   readonly action: FormatAction
   readonly label: string
   readonly glyph: string
-  readonly key?: string
+  readonly command?: string
 }[] = [
   { action: 'heading', label: 'Heading', glyph: 'H' },
-  { action: 'bold', label: 'Bold', glyph: 'B', key: 'Ctrl B' },
-  { action: 'italic', label: 'Italic', glyph: 'I', key: 'Ctrl I' },
+  { action: 'bold', label: 'Bold', glyph: 'B', command: 'format.bold' },
+  { action: 'italic', label: 'Italic', glyph: 'I', command: 'format.italic' },
   { action: 'code', label: 'Code', glyph: '</>' },
   { action: 'bullet', label: 'Bullet list', glyph: '•' },
   { action: 'task', label: 'Task', glyph: '☑' },
@@ -88,6 +92,7 @@ export function TopBar({
   rename,
   saveState,
   draft,
+  keys,
   onFormat,
   views,
 }: {
@@ -97,6 +102,8 @@ export function TopBar({
   readonly rename: RenameControls
   readonly saveState: SaveState
   readonly draft: DraftControls
+  /** Every command's key as it reads now, by id, so no tooltip can lie. */
+  readonly keys: Readonly<Record<string, string>>
   readonly onFormat: (action: FormatAction) => void
   readonly views: ViewToggles
 }): ReactElement {
@@ -121,7 +128,10 @@ export function TopBar({
               type="button"
               className="tool"
               aria-label={button.label}
-              title={button.key === undefined ? button.label : `${button.label} (${button.key})`}
+              title={labelWithKey(
+                button.label,
+                button.command === undefined ? '' : keys[button.command],
+              )}
               onMouseDown={(event) => {
                 // Keep focus in the editor, so the selection the button is
                 // about to act on is still there when it acts.
@@ -187,7 +197,7 @@ export function TopBar({
             type="button"
             className={views.today ? 'tool tool--on' : 'tool'}
             aria-pressed={views.today}
-            title="Today (Ctrl T)"
+            title={labelWithKey('Today', keys['today.open'])}
             onClick={views.onToday}
           >
             Today
@@ -196,7 +206,7 @@ export function TopBar({
             type="button"
             className={views.mail ? 'tool tool--on' : 'tool'}
             aria-pressed={views.mail}
-            title="Mail (Ctrl M)"
+            title={labelWithKey('Mail', keys['mail.open'])}
             onClick={views.onMail}
           >
             Mail
@@ -205,7 +215,7 @@ export function TopBar({
             type="button"
             className={views.graph ? 'tool tool--on' : 'tool'}
             aria-pressed={views.graph}
-            title="Graph of the vault (Ctrl G)"
+            title={labelWithKey('Graph of the vault', keys['graph.toggle'])}
             onClick={views.onGraph}
           >
             Graph

@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from 'react'
-import type { GoogleAccountView, GoogleActionKind } from './google-account'
+import { labelWithKey } from './commands'
 import icon from '../../resources/bureau-icon.svg'
 
 /**
@@ -21,20 +21,17 @@ const MODES: readonly { readonly mode: SidebarMode; readonly label: string }[] =
 export function Sidebar({
   mode,
   onMode,
-  vaultPath,
   onNewNote,
-  onChangeVault,
-  google,
-  onGoogle,
+  onSettings,
+  keys,
   children,
 }: {
   readonly mode: SidebarMode
   readonly onMode: (mode: SidebarMode) => void
-  readonly vaultPath: string
   readonly onNewNote: () => void
-  readonly onChangeVault: () => void
-  readonly google: GoogleAccountView
-  readonly onGoogle: (kind: GoogleActionKind) => void
+  readonly onSettings: () => void
+  /** Every command's key as it reads now, by id, so no tooltip can lie. */
+  readonly keys: Readonly<Record<string, string>>
   readonly children: ReactNode
 }): ReactElement {
   return (
@@ -48,7 +45,12 @@ export function Sidebar({
         <span className="sidebar__name">Bureau</span>
       </div>
 
-      <button type="button" className="new-note" onClick={onNewNote} title="New note (Ctrl N)">
+      <button
+        type="button"
+        className="new-note"
+        onClick={onNewNote}
+        title={labelWithKey('New note', keys['note.new'])}
+      >
         <span aria-hidden="true">+</span> New note
       </button>
 
@@ -71,27 +73,13 @@ export function Sidebar({
 
       <div className="sidebar__scroll">{children}</div>
 
-      <div className="sidebar__account">
-        <p className="sidebar__account-line">{google.line}</p>
-        {google.hint !== null && <p className="sidebar__account-hint">{google.hint}</p>}
-        {google.action !== null && (
-          <button
-            type="button"
-            className="button button--quiet"
-            onClick={() => {
-              if (google.action !== null) onGoogle(google.action.kind)
-            }}
-          >
-            {google.action.label}
-          </button>
-        )}
-      </div>
-
-      <p className="sidebar__vault" title={vaultPath}>
-        {vaultPath}
-      </p>
-      <button type="button" className="button button--quiet" onClick={onChangeVault}>
-        Change folder…
+      {/*
+        The account and the vault folder used to live down here, which meant
+        the two things you set up once were permanently in front of the list
+        you actually use. They are settings, so they are in Settings.
+      */}
+      <button type="button" className="sidebar__settings" onClick={onSettings}>
+        Settings
       </button>
     </nav>
   )

@@ -135,6 +135,8 @@ describe('loadConfig and saveConfig', () => {
       backlinksVisible: false,
       googleClientId: '000000000000-invented.apps.googleusercontent.com',
       googleClientSecret: null,
+      theme: 'light' as const,
+      hotkeys: { 'note.new': 'ctrl+alt+n' },
     }
     await saveConfig(file, config)
     await expect(loadConfig(file)).resolves.toEqual(config)

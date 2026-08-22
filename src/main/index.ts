@@ -15,11 +15,13 @@ import { fileURLToPath } from 'node:url'
 import type { FSWatcher } from 'chokidar'
 import type {
   AppConfig,
+  AppPaths,
   CalendarEvent,
   GoogleStatus,
   MailConversation,
   MailInbox,
   MailThread,
+  Theme,
   SearchResult,
   TodayEvents,
   TodayTask,
@@ -190,15 +192,42 @@ function rememberBounds(window: BrowserWindow): void {
  * stylesheet, because Windows needs them before a single line of CSS has
  * loaded. styles.css says so next to the tokens they mirror.
  */
-const CHROME = {
-  /** --ground: the buttons sit over the top of the canvas, not over the wood. */
-  bar: '#1c1815',
-  /** --ink */
-  symbol: '#e8dfd2',
-  /** --ground, so opening the app does not flash a different dark. */
-  ground: '#1c1815',
-  /** Matches the height the app bar comes out at. */
-  height: 40,
+const CHROME: Readonly<Record<Theme, { bar: string; symbol: string; ground: string }>> = {
+  dark: {
+    /** --ground: the buttons sit over the top of the canvas, not over the wood. */
+    bar: '#1c1815',
+    /** --ink */
+    symbol: '#e8dfd2',
+    /** --ground, so opening the app does not flash a different dark. */
+    ground: '#1c1815',
+  },
+  light: {
+    /** --ground, by daylight. */
+    bar: '#efeae1',
+    /** --ink */
+    symbol: '#362f28',
+    ground: '#efeae1',
+  },
+}
+
+/** Matches the height the app bar comes out at. */
+const CHROME_HEIGHT = 40
+
+/**
+ * Repaint the system's own buttons when the theme changes.
+ *
+ * Windows drew them before any CSS existed and will not repaint them because
+ * a stylesheet changed its mind, so the one place the palette is duplicated is
+ * also the one place that has to be told.
+ */
+function applyChrome(window: BrowserWindow, theme: Theme): void {
+  const chrome = CHROME[theme]
+  window.setTitleBarOverlay({
+    color: chrome.bar,
+    symbolColor: chrome.symbol,
+    height: CHROME_HEIGHT,
+  })
+  window.setBackgroundColor(chrome.ground)
 }
 
 /**
@@ -225,13 +254,14 @@ async function createWindow(config: AppConfig): Promise<void> {
     minHeight: 400,
     title: 'Bureau',
     icon: windowIcon(),
-    // Matches the renderer's background so there is no white flash on open.
-    backgroundColor: CHROME.ground,
+    // Matches the renderer's background so there is no flash of the wrong
+    // colour on open — which is why the theme has to be known this early.
+    backgroundColor: CHROME[config.theme].ground,
     titleBarStyle: 'hidden',
     titleBarOverlay: {
-      color: CHROME.bar,
-      symbolColor: CHROME.symbol,
-      height: CHROME.height,
+      color: CHROME[config.theme].bar,
+      symbolColor: CHROME[config.theme].symbol,
+      height: CHROME_HEIGHT,
     },
     show: false,
     autoHideMenuBar: true,
@@ -750,6 +780,45 @@ async function openThreadDraft(thread: MailThread, quote: string): Promise<Vault
   return asVaultNote(indexed)
 }
 
+/**
+ * A settings change from the window, field by field.
+ *
+ * Named rather than merged, so the window can change what a settings screen is
+ * for and nothing else — it cannot reach the vault path, the window bounds, or
+ * anything else that happens to live in the same file. Adding a setting means
+ * adding a case here, which is the point: the list is the permission.
+ */
+function settingsFromWindow(value: unknown, current: AppConfig): AppConfig {
+  if (typeof value !== 'object' || value === null) return current
+  const patch = value as Record<string, unknown>
+  let next = current
+
+  if (patch['theme'] === 'light' || patch['theme'] === 'dark') {
+    next = { ...next, theme: patch['theme'] }
+  }
+
+  const hotkeys = patch['hotkeys']
+  if (typeof hotkeys === 'object' && hotkeys !== null && !Array.isArray(hotkeys)) {
+    const kept: Record<string, string> = {}
+    for (const [id, written] of Object.entries(hotkeys as Record<string, unknown>)) {
+      if (typeof written === 'string' && written.trim() !== '') kept[id] = written.trim()
+    }
+    next = { ...next, hotkeys: kept }
+  }
+
+  // Null is a real value here — it is how you take a client id back out again.
+  for (const field of ['googleClientId', 'googleClientSecret'] as const) {
+    if (!(field in patch)) continue
+    const written = patch[field]
+    if (written === null) next = { ...next, [field]: null }
+    else if (typeof written === 'string') {
+      next = { ...next, [field]: written.trim() === '' ? null : written.trim() }
+    }
+  }
+
+  return next
+}
+
 function registerHandlers(): void {
   ipcMain.handle('config:get', (): AppConfig => currentConfig ?? DEFAULT_CONFIG)
 
@@ -1085,6 +1154,31 @@ function registerHandlers(): void {
 
   // The window is our own code, but it is still the untrusted side of the
   // bridge. Anything that arrives over IPC gets checked before it is stored.
+  /**
+   * Everything a settings screen may change, in one channel.
+   *
+   * The config goes back so the window never has to guess what was accepted:
+   * what it gets is what is now true, including the fields it did not send and
+   * the ones that were refused.
+   */
+  ipcMain.handle('config:save-settings', (_event, patch: unknown): AppConfig => {
+    const before = currentConfig ?? DEFAULT_CONFIG
+    currentConfig = settingsFromWindow(patch, before)
+    if (mainWindow !== null && currentConfig.theme !== before.theme) {
+      applyChrome(mainWindow, currentConfig.theme)
+    }
+    scheduleConfigSave()
+    return currentConfig
+  })
+
+  ipcMain.handle('app:paths', (): AppPaths => ({
+    configFile: settingsFile,
+    tokenFile,
+    userData: app.getPath('userData'),
+    version: app.getVersion(),
+    electron: process.versions['electron'] ?? '',
+  }))
+
   ipcMain.handle('config:set-sidebar', (_event, visible: unknown): void => {
     if (typeof visible !== 'boolean') return
     currentConfig = { ...(currentConfig ?? DEFAULT_CONFIG), sidebarVisible: visible }

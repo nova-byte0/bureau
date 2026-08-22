@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { AppConfig, WindowBounds } from '../shared/types'
+import type { AppConfig, Theme, WindowBounds, WrittenHotkey } from '../shared/types'
 
 const DEFAULT_BOUNDS: WindowBounds = { width: 1100, height: 760, x: null, y: null }
 
@@ -11,6 +11,8 @@ export const DEFAULT_CONFIG: AppConfig = {
   backlinksVisible: true,
   googleClientId: null,
   googleClientSecret: null,
+  theme: 'dark',
+  hotkeys: {},
 }
 
 /** Where the config lives, given Electron's userData directory. */
@@ -33,6 +35,28 @@ function finiteOrNull(value: unknown): number | null {
 /** A setting that is only meaningful as a non-empty string, else absent. */
 function textOrNull(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : null
+}
+
+/** A theme we know how to draw, or the dark one this app was designed in. */
+function parseTheme(value: unknown): Theme {
+  return value === 'light' ? 'light' : 'dark'
+}
+
+/**
+ * The hotkeys somebody has changed, keeping only what makes sense.
+ *
+ * Hand-edited like everything else in this file, so anything that is not a
+ * string against a string is dropped rather than trusted. A binding that has
+ * been mangled costs you one shortcut; a config that refuses to load costs you
+ * the app.
+ */
+function parseHotkeys(value: unknown): Readonly<Record<string, WrittenHotkey>> {
+  if (!isRecord(value)) return {}
+  const kept: Record<string, WrittenHotkey> = {}
+  for (const [id, written] of Object.entries(value)) {
+    if (typeof written === 'string' && written.trim() !== '') kept[id] = written.trim()
+  }
+  return kept
 }
 
 function parseBounds(value: unknown): WindowBounds {
@@ -66,6 +90,8 @@ export function parseConfig(value: unknown): AppConfig {
       typeof backlinksVisible === 'boolean' ? backlinksVisible : DEFAULT_CONFIG.backlinksVisible,
     googleClientId: textOrNull(value['googleClientId']),
     googleClientSecret: textOrNull(value['googleClientSecret']),
+    theme: parseTheme(value['theme']),
+    hotkeys: parseHotkeys(value['hotkeys']),
   }
 }
 

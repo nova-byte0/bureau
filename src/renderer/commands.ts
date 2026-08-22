@@ -181,3 +181,148 @@ export function overlayItemsFor(
     hint: result.hits[0]?.text,
   }))
 }
+
+/**
+ * Every command's key, as it reads on screen, by command id.
+ *
+ * Handed to the chrome so that a button's tooltip is a fact rather than a
+ * string somebody typed once. The moment keys became rebindable, every
+ * hardcoded "(Ctrl N)" in the app became a thing that could quietly be wrong.
+ */
+export function hotkeyLabels(commands: readonly Command[]): Readonly<Record<string, string>> {
+  const labels: Record<string, string> = {}
+  for (const command of commands) {
+    if (command.hotkey !== undefined) labels[command.id] = formatHotkey(command.hotkey)
+  }
+  return labels
+}
+
+/** "New note (Ctrl N)", or just "New note" when it answers to no key. */
+export function labelWithKey(label: string, key: string | undefined): string {
+  return key === undefined || key === '' ? label : `${label} (${key})`
+}
+
+/* ---- changing what the keys do ------------------------------------------- */
+
+/** The modifiers a binding may carry, in the order they are written. */
+const MODIFIERS = ['ctrl', 'shift', 'alt'] as const
+
+/** Keys that mean something on their own, without a modifier to lean on. */
+const STANDALONE = /^(escape|f[1-9]|f1[0-2])$/
+
+/**
+ * A binding as it is written into the config file.
+ *
+ * Lowercase and joined with a plus, because a person may well open that file
+ * and `ctrl+shift+f` is a thing you can read and type. The plus key itself
+ * writes as `ctrl++`, which looks odd and parses back correctly, which is the
+ * order those two properties belong in.
+ */
+export function writeHotkey(hotkey: Hotkey): string {
+  const parts: string[] = []
+  if (hotkey.ctrl === true) parts.push('ctrl')
+  if (hotkey.shift === true) parts.push('shift')
+  if (hotkey.alt === true) parts.push('alt')
+  parts.push(hotkey.key.toLowerCase())
+  return parts.join('+')
+}
+
+/** A binding back out of the file, or null if it is not one. */
+export function readHotkey(written: string): Hotkey | null {
+  const parts = written.trim().toLowerCase().split('+')
+  // Nothing at all is not a binding. Worth saying before the next line, which
+  // reads an empty tail as the plus key and would otherwise read '' as one.
+  if (parts.length === 1 && parts[0] === '') return null
+
+  const last = parts.pop() ?? ''
+  // `ctrl++` splits with an empty tail, which is the plus key itself.
+  const key = last === '' ? '+' : last
+
+  const modifiers = parts.filter((part) => part !== '')
+  if (modifiers.some((part) => !MODIFIERS.includes(part as (typeof MODIFIERS)[number]))) return null
+
+  return {
+    key,
+    ctrl: modifiers.includes('ctrl'),
+    shift: modifiers.includes('shift'),
+    alt: modifiers.includes('alt'),
+  }
+}
+
+/**
+ * The binding a key press describes, or null if it does not describe one.
+ *
+ * Holding Ctrl on its own is not a binding, it is the beginning of one, so
+ * pressing a modifier while recording changes nothing and waits.
+ */
+export function hotkeyFromEvent(press: KeyPress): Hotkey | null {
+  const key = press.key.toLowerCase()
+  if (key === 'control' || key === 'shift' || key === 'alt' || key === 'meta') return null
+  if (press.metaKey) return null
+  return { key, ctrl: press.ctrlKey, shift: press.shiftKey, alt: press.altKey }
+}
+
+/**
+ * Is this a binding the app can actually live with?
+ *
+ * A bare letter would be caught before it reached the note you are typing in,
+ * so `n` cannot be a shortcut for anything — the app would eat every n you
+ * wrote. Shift alone is no better: shift-a is just A. So a binding needs Ctrl
+ * or Alt, unless it is a key that does nothing on its own anyway.
+ */
+export function isUsableHotkey(hotkey: Hotkey): boolean {
+  if (hotkey.ctrl === true || hotkey.alt === true) return true
+  return STANDALONE.test(hotkey.key.toLowerCase())
+}
+
+/**
+ * The commands with your keys on them rather than the ones they ship with.
+ *
+ * Applied once, here, so that everything downstream — the palette's hints, the
+ * window's key handler, the settings table — reads `command.hotkey` and gets
+ * the right answer without any of them knowing that overrides exist.
+ *
+ * An override that cannot be parsed leaves the command unbound rather than
+ * falling back to the default: you changed it deliberately, and quietly
+ * restoring the old key would be the app disagreeing with the file.
+ */
+export function withHotkeys(
+  commands: readonly Command[],
+  overrides: Readonly<Record<string, string>>,
+): readonly Command[] {
+  return commands.map((command) => {
+    const written = overrides[command.id]
+    if (written === undefined) return command
+    const hotkey = readHotkey(written)
+    return hotkey === null ? { ...command, hotkey: undefined } : { ...command, hotkey }
+  })
+}
+
+/** Do two bindings mean the same press? */
+export function sameHotkey(a: Hotkey, b: Hotkey): boolean {
+  return (
+    a.key.toLowerCase() === b.key.toLowerCase() &&
+    (a.ctrl ?? false) === (b.ctrl ?? false) &&
+    (a.shift ?? false) === (b.shift ?? false) &&
+    (a.alt ?? false) === (b.alt ?? false)
+  )
+}
+
+/**
+ * The command already using this press, if there is one.
+ *
+ * Refusing a duplicate rather than taking it: two commands on one key means
+ * one of them silently stops working, and which one depends on the order they
+ * happen to be registered in, which is nobody's idea of a setting.
+ */
+export function conflictingCommand(
+  commands: readonly Command[],
+  wanted: Hotkey,
+  exceptId: string,
+): Command | null {
+  for (const command of commands) {
+    if (command.id === exceptId || command.hotkey === undefined) continue
+    if (sameHotkey(command.hotkey, wanted)) return command
+  }
+  return null
+}

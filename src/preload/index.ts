@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import type {
   AppConfig,
+  AppPaths,
   BureauApi,
   CalendarEvent,
   GoogleStatus,
@@ -11,6 +12,7 @@ import type {
   TodayEvents,
   TodayTask,
   SearchResult,
+  SettingsPatch,
   TagCount,
   VaultChange,
   VaultGraph,
@@ -38,6 +40,11 @@ const bureau: BureauApi = {
 
   getVault: (): Promise<VaultSnapshot> =>
     ipcRenderer.invoke('vault:snapshot') as Promise<VaultSnapshot>,
+
+  saveSettings: (patch: SettingsPatch): Promise<AppConfig> =>
+    ipcRenderer.invoke('config:save-settings', patch) as Promise<AppConfig>,
+
+  getPaths: (): Promise<AppPaths> => ipcRenderer.invoke('app:paths') as Promise<AppPaths>,
 
   setSidebarVisible: (visible: boolean): Promise<void> =>
     ipcRenderer.invoke('config:set-sidebar', visible) as Promise<void>,

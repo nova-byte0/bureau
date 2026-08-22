@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import type { KeyPress } from './commands'
-import type { Command } from './commands'
-import { formatHotkey, fuzzyMatch, hotkeyMatches, overlayItemsFor, rank } from './commands'
+import type { Command, KeyPress } from './commands'
+import {
+  conflictingCommand,
+  formatHotkey,
+  fuzzyMatch,
+  hotkeyFromEvent,
+  hotkeyLabels,
+  hotkeyMatches,
+  isUsableHotkey,
+  labelWithKey,
+  overlayItemsFor,
+  rank,
+  readHotkey,
+  withHotkeys,
+  writeHotkey,
+} from './commands'
 
 function press(key: string, modifiers: Partial<KeyPress> = {}): KeyPress {
   return { key, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...modifiers }
@@ -198,5 +211,177 @@ describe('what the overlay shows', () => {
     for (const kind of ['palette', 'switcher', 'search'] as const) {
       expect(overlayItemsFor(kind, empty)).toEqual([])
     }
+  })
+})
+
+describe('writing and reading a binding', () => {
+  it.each([
+    [{ key: 'n', ctrl: true }, 'ctrl+n'],
+    [{ key: 'f', ctrl: true, shift: true }, 'ctrl+shift+f'],
+    [{ key: 'escape' }, 'escape'],
+    [{ key: 'N', ctrl: true, alt: true }, 'ctrl+alt+n'],
+  ])('writes %o as %s', (hotkey, written) => {
+    expect(writeHotkey(hotkey)).toBe(written)
+  })
+
+  it('reads back exactly what it wrote', () => {
+    for (const hotkey of [
+      { key: 'n', ctrl: true, shift: false, alt: false },
+      { key: 'f', ctrl: true, shift: true, alt: false },
+      { key: 'escape', ctrl: false, shift: false, alt: false },
+      { key: '+', ctrl: true, shift: false, alt: false },
+    ]) {
+      expect(readHotkey(writeHotkey(hotkey))).toEqual(hotkey)
+    }
+  })
+
+  it('reads the plus key, which is also the separator', () => {
+    expect(readHotkey('ctrl++')).toEqual({ key: '+', ctrl: true, shift: false, alt: false })
+  })
+
+  it.each([
+    ['nothing at all', ''],
+    ['a modifier nobody has', 'hyper+n'],
+    ['a typo for one that exists', 'crtl+n'],
+  ])('refuses %s rather than binding something wrong', (_label, written) => {
+    expect(readHotkey(written)).toBeNull()
+  })
+})
+
+describe('hotkeyFromEvent', () => {
+  const press = (key: string, held: Partial<KeyPress> = {}): KeyPress => ({
+    key,
+    ctrlKey: false,
+    shiftKey: false,
+    altKey: false,
+    metaKey: false,
+    ...held,
+  })
+
+  it('describes the press that was made', () => {
+    expect(hotkeyFromEvent(press('K', { ctrlKey: true, shiftKey: true }))).toEqual({
+      key: 'k',
+      ctrl: true,
+      shift: true,
+      alt: false,
+    })
+  })
+
+  it.each(['Control', 'Shift', 'Alt', 'Meta'])(
+    'reads %s on its own as the start of a binding rather than one',
+    (key) => {
+      expect(hotkeyFromEvent(press(key, { ctrlKey: true }))).toBeNull()
+    },
+  )
+
+  it('refuses anything with the Windows key in it', () => {
+    expect(hotkeyFromEvent(press('k', { metaKey: true, ctrlKey: true }))).toBeNull()
+  })
+})
+
+describe('isUsableHotkey', () => {
+  it.each([
+    ['a bare letter, which would eat every one you typed', { key: 'n' }],
+    ['shift and a letter, which is just a capital', { key: 'n', shift: true }],
+  ])('refuses %s', (_label, hotkey) => {
+    expect(isUsableHotkey(hotkey)).toBe(false)
+  })
+
+  it.each([
+    ['ctrl', { key: 'n', ctrl: true }],
+    ['alt', { key: 'n', alt: true }],
+    ['escape, which types nothing anyway', { key: 'escape' }],
+    ['a function key', { key: 'f5' }],
+  ])('allows %s', (_label, hotkey) => {
+    expect(isUsableHotkey(hotkey)).toBe(true)
+  })
+})
+
+describe('withHotkeys', () => {
+  const commands: readonly Command[] = [
+    { id: 'note.new', label: 'New note', hotkey: { key: 'n', ctrl: true }, run: () => undefined },
+    { id: 'vault.change', label: 'Change folder', run: () => undefined },
+  ]
+
+  it('leaves a command you have not touched exactly as it was', () => {
+    expect(withHotkeys(commands, {})[0]).toBe(commands[0])
+  })
+
+  it('puts your key on the command instead of the one it ships with', () => {
+    const bound = withHotkeys(commands, { 'note.new': 'ctrl+alt+n' })
+    expect(bound[0]?.hotkey).toEqual({ key: 'n', ctrl: true, shift: false, alt: true })
+  })
+
+  it('can give a key to a command that shipped without one', () => {
+    const bound = withHotkeys(commands, { 'vault.change': 'ctrl+shift+o' })
+    expect(bound[1]?.hotkey).toEqual({ key: 'o', ctrl: true, shift: true, alt: false })
+  })
+
+  it('leaves a mangled override unbound rather than quietly restoring the default', () => {
+    const bound = withHotkeys(commands, { 'note.new': 'crtl+n' })
+    expect(bound[0]?.hotkey).toBeUndefined()
+  })
+
+  it('ignores an override for a command that does not exist', () => {
+    expect(withHotkeys(commands, { 'nothing.here': 'ctrl+j' })).toHaveLength(2)
+  })
+})
+
+describe('conflictingCommand', () => {
+  const commands: readonly Command[] = [
+    { id: 'note.new', label: 'New note', hotkey: { key: 'n', ctrl: true }, run: () => undefined },
+    {
+      id: 'settings.open',
+      label: 'Settings',
+      hotkey: { key: ',', ctrl: true },
+      run: () => undefined,
+    },
+    { id: 'vault.change', label: 'Change folder', run: () => undefined },
+  ]
+
+  it('names the command already using a key', () => {
+    expect(conflictingCommand(commands, { key: 'n', ctrl: true }, 'settings.open')?.label).toBe(
+      'New note',
+    )
+  })
+
+  it('does not call a command a conflict with itself', () => {
+    expect(conflictingCommand(commands, { key: 'n', ctrl: true }, 'note.new')).toBeNull()
+  })
+
+  it('finds no conflict with a key nothing uses', () => {
+    expect(conflictingCommand(commands, { key: 'j', ctrl: true, alt: true }, 'note.new')).toBeNull()
+  })
+
+  it('tells a modified press apart from the bare one', () => {
+    expect(conflictingCommand(commands, { key: 'n', ctrl: true, shift: true }, 'x')).toBeNull()
+  })
+})
+
+describe('naming a key on a button', () => {
+  const commands: readonly Command[] = [
+    { id: 'note.new', label: 'New note', hotkey: { key: 'n', ctrl: true }, run: () => undefined },
+    { id: 'vault.change', label: 'Change folder', run: () => undefined },
+  ]
+
+  it('reads the key off the command rather than off a string somebody typed', () => {
+    expect(hotkeyLabels(commands)).toEqual({ 'note.new': 'Ctrl N' })
+  })
+
+  it('follows a key that has been changed, which is the whole reason it exists', () => {
+    expect(hotkeyLabels(withHotkeys(commands, { 'note.new': 'ctrl+alt+j' }))).toEqual({
+      'note.new': 'Ctrl Alt J',
+    })
+  })
+
+  it('puts the key after the label when there is one', () => {
+    expect(labelWithKey('New note', 'Ctrl N')).toBe('New note (Ctrl N)')
+  })
+
+  it.each([
+    ['a command with no key', undefined],
+    ['a key that came back empty', ''],
+  ])('says nothing about %s rather than an empty bracket', (_label, key) => {
+    expect(labelWithKey('New note', key)).toBe('New note')
   })
 })

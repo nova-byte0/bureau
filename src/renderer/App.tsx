@@ -13,7 +13,16 @@ import type {
   VaultNote,
 } from '../shared/types'
 import type { Command, OverlayItem } from './commands'
-import { hotkeyMatches, overlayItemsFor } from './commands'
+import {
+  conflictingCommand,
+  hotkeyFromEvent,
+  hotkeyMatches,
+  isUsableHotkey,
+  overlayItemsFor,
+  hotkeyLabels,
+  withHotkeys,
+  writeHotkey,
+} from './commands'
 import type { GoogleActionKind } from './google-account'
 import { describeGoogleAccount } from './google-account'
 import { Mail } from './Mail'
@@ -21,6 +30,10 @@ import { Today } from './Today'
 import type { EditorView } from '@codemirror/view'
 import { Editor, jumpToLine } from './editor/Editor'
 import { draftIn } from '../shared/types'
+import type { SettingsPatch, Theme } from '../shared/types'
+import type { AppPaths } from '../shared/types'
+import { Settings } from './Settings'
+import { settingsGroups } from './settings-rows'
 import type { FormatAction } from './editor/format'
 import { applyFormat } from './editor/format'
 import type { WikiLinkContext } from './editor/wikilink'
@@ -53,6 +66,9 @@ const SAVE_DEBOUNCE_MS = 500
 
 /** Stable, so an empty query does not hand the overlay a new array each render. */
 const NO_RESULTS: readonly SearchResult[] = []
+
+/** Stable, for the same reason: no config yet must not mean a new object each render. */
+const EMPTY_HOTKEYS: Readonly<Record<string, string>> = {}
 
 const OVERLAY_TEXT: Record<
   'palette' | 'switcher' | 'search',
@@ -127,6 +143,14 @@ export function App(): ReactElement {
   // anything for the copy button to copy. Answered from the text when a note
   // opens and again on every save, rather than on every keystroke.
   const [hasDraft, setHasDraft] = useState(false)
+  // Settings takes over the main area like the others. Where the app keeps its
+  // files is asked for once, when the screen is first opened.
+  const [showSettings, setShowSettings] = useState(false)
+  const [paths, setPaths] = useState<AppPaths | null>(null)
+  // The command whose next key press is being listened for, and why the last
+  // one was not taken.
+  const [recordingKey, setRecordingKey] = useState<string | null>(null)
+  const [refusedKey, setRefusedKey] = useState<string | null>(null)
   const [graph, setGraph] = useState<VaultGraph>({ nodes: [], edges: [] })
 
   // What has been typed but not yet written, and the timer that will write it.
@@ -423,6 +447,7 @@ export function App(): ReactElement {
    * on anything else that happened to change while the view was open.
    */
   const toggleTodayView = useCallback((): void => {
+    setShowSettings(false)
     closeThread()
     if (showToday) {
       setShowToday(false)
@@ -435,6 +460,7 @@ export function App(): ReactElement {
   }, [showToday, loadToday, closeThread])
 
   const toggleGraphView = useCallback((): void => {
+    setShowSettings(false)
     closeThread()
     if (showGraph) {
       setShowGraph(false)
@@ -495,6 +521,7 @@ export function App(): ReactElement {
   }, [])
 
   const toggleMailView = useCallback((): void => {
+    setShowSettings(false)
     closeThread()
     if (showMail) {
       setShowMail(false)
@@ -505,6 +532,25 @@ export function App(): ReactElement {
     setShowMail(true)
     loadMail()
   }, [showMail, loadMail, closeThread])
+
+  const theme = config?.theme ?? 'dark'
+  const hotkeyOverrides = config?.hotkeys ?? EMPTY_HOTKEYS
+
+  /**
+   * Settings takes the main area, so opening it closes whatever had it. The
+   * paths are asked for on the way in rather than on startup: nothing else
+   * needs them, and a screen nobody has opened should cost nothing.
+   */
+  const openSettingsView = useCallback((): void => {
+    setShowSettings((open) => {
+      if (open) return false
+      setShowToday(false)
+      setShowGraph(false)
+      setShowMail(false)
+      void window.bureau.getPaths().then(setPaths)
+      return true
+    })
+  }, [])
 
   const google = useMemo(
     () => describeGoogleAccount(googleStatus, connecting),
@@ -578,7 +624,7 @@ export function App(): ReactElement {
     return true
   }, [])
 
-  const commands = useMemo<readonly Command[]>(
+  const shippedCommands = useMemo<readonly Command[]>(
     () => [
       { id: 'note.new', label: 'New note', hotkey: { key: 'n', ctrl: true }, run: newNote },
       {
@@ -694,6 +740,12 @@ export function App(): ReactElement {
             },
           ]),
       {
+        id: 'settings.open',
+        label: 'Settings',
+        hotkey: { key: ',', ctrl: true },
+        run: openSettingsView,
+      },
+      {
         id: 'vault.change',
         label: 'Change vault folder…',
         run: () => {
@@ -715,7 +767,24 @@ export function App(): ReactElement {
       onGoogle,
       selected,
       deleteNote,
+      openSettingsView,
     ],
+  )
+
+  /**
+   * The same commands, wearing your keys.
+   *
+   * Applied once here so nothing downstream has to know that overrides exist:
+   * the palette, the key handler and the settings table all read
+   * `command.hotkey` and all get the right answer.
+   */
+  const commands = useMemo(
+    // The same false positive as the one below: oxlint follows the command
+    // list back to a function that would one day read a ref, and calls copying
+    // that list a ref read. Mapping over an array dereferences nothing.
+    // oxlint-disable-next-line react/refs
+    () => withHotkeys(shippedCommands, hotkeyOverrides),
+    [shippedCommands, hotkeyOverrides],
   )
 
   useEffect(() => {
@@ -873,6 +942,8 @@ export function App(): ReactElement {
     if (vaultPath === null) return
 
     const onKeyDown = (event: KeyboardEvent): void => {
+      // A key being recorded is being named, not pressed.
+      if (recordingKey !== null) return
       for (const command of commands) {
         if (command.hotkey === undefined) continue
         if (!hotkeyMatches(event, command.hotkey)) continue
@@ -887,7 +958,140 @@ export function App(): ReactElement {
     return () => {
       window.removeEventListener('keydown', onKeyDown, { capture: true })
     }
-  }, [commands, vaultPath])
+  }, [commands, vaultPath, recordingKey])
+
+  /**
+   * The theme, put on the document itself.
+   *
+   * One attribute on the root, which the stylesheet answers with a block of
+   * redefined tokens. Nothing else in the window knows which theme it is in,
+   * which is the whole point of naming roles rather than colours.
+   */
+  useEffect(() => {
+    document.documentElement.dataset['theme'] = theme
+  }, [theme])
+
+  const saveSettings = useCallback((patch: SettingsPatch): void => {
+    void window.bureau.saveSettings(patch).then(setConfig)
+  }, [])
+
+  /**
+   * Record the next key press as this command's shortcut.
+   *
+   * Deliberately not a text field you type "Ctrl+K" into: the thing being
+   * recorded is a key press, so pressing it is the honest way to say which one
+   * you mean, and it is the only way that cannot be spelled wrong.
+   */
+  const startRecording = useCallback((commandId: string): void => {
+    setRefusedKey(null)
+    setRecordingKey(commandId)
+  }, [])
+
+  const stopRecording = useCallback((): void => {
+    setRecordingKey(null)
+    setRefusedKey(null)
+  }, [])
+
+  useEffect(() => {
+    const listening = recordingKey
+    if (listening === null) return
+
+    const onKeyDown = (event: KeyboardEvent): void => {
+      // While a key is being recorded, no command may run: you are naming a
+      // key, not pressing one.
+      event.preventDefault()
+      event.stopPropagation()
+
+      if (event.key === 'Escape') {
+        stopRecording()
+        return
+      }
+
+      const wanted = hotkeyFromEvent(event)
+      // A modifier on its own is the beginning of a shortcut, not one.
+      if (wanted === null) return
+
+      if (!isUsableHotkey(wanted)) {
+        setRefusedKey('Needs Ctrl or Alt')
+        return
+      }
+
+      const clash = conflictingCommand(commands, wanted, listening)
+      if (clash !== null) {
+        setRefusedKey(`Already ${clash.label}`)
+        return
+      }
+
+      saveSettings({ hotkeys: { ...hotkeyOverrides, [listening]: writeHotkey(wanted) } })
+      stopRecording()
+    }
+
+    window.addEventListener('keydown', onKeyDown, { capture: true })
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, { capture: true })
+    }
+  }, [recordingKey, commands, hotkeyOverrides, saveSettings, stopRecording])
+
+  /**
+   * The screen as data, rebuilt whenever anything it shows changes.
+   *
+   * Everything here is either a value the screen displays or something it can
+   * ask the app to do. Which settings exist, and in what order, is decided in
+   * `settings-rows.ts` — this only supplies the answers.
+   */
+  /** What each command answers to, in words, for anything that names a key. */
+  const keyLabels = useMemo(() => hotkeyLabels(commands), [commands])
+
+  const settings = useMemo(
+    () =>
+      settingsGroups(
+        {
+          theme,
+          google: googleStatus,
+          vaultPath: vaultPath ?? '',
+          clientId: config?.googleClientId ?? '',
+          paths,
+          commands,
+          changed: Object.keys(hotkeyOverrides),
+        },
+        {
+          onTheme: (next: Theme) => {
+            saveSettings({ theme: next })
+          },
+          onConnect: () => {
+            onGoogle('connect')
+          },
+          onDisconnect: () => {
+            onGoogle('disconnect')
+          },
+          onClientId: (value: string) => {
+            saveSettings({ googleClientId: value === '' ? null : value })
+            // The status is a function of the client id, so it is worth asking
+            // again the moment one is typed in rather than at the next launch.
+            void window.bureau.getGoogleStatus().then(setGoogleStatus)
+          },
+          onChangeVault: () => {
+            void window.bureau.chooseVault().then(setConfig)
+          },
+          onRebind: startRecording,
+          onResetKeys: () => {
+            saveSettings({ hotkeys: {} })
+          },
+        },
+      ),
+    [
+      theme,
+      googleStatus,
+      vaultPath,
+      config,
+      paths,
+      commands,
+      hotkeyOverrides,
+      saveSettings,
+      onGoogle,
+      startRecording,
+    ],
+  )
 
   const overlayItems = useMemo<readonly OverlayItem[]>(
     () =>
@@ -954,13 +1158,9 @@ export function App(): ReactElement {
           <Sidebar
             mode={sidebarMode}
             onMode={setSidebarMode}
-            vaultPath={config.vaultPath}
             onNewNote={newNote}
-            onChangeVault={() => {
-              void window.bureau.chooseVault().then(setConfig)
-            }}
-            google={google}
-            onGoogle={onGoogle}
+            onSettings={openSettingsView}
+            keys={keyLabels}
           >
             {sidebarMode === 'search' && (
               <>
@@ -1034,6 +1234,7 @@ export function App(): ReactElement {
             }}
             saveState={saveState}
             draft={{ present: hasDraft, onCopy: copyDraft }}
+            keys={keyLabels}
             onFormat={format}
             rename={{
               active: renaming,
@@ -1051,7 +1252,15 @@ export function App(): ReactElement {
 
           <div className="content__row">
             <section className="main">
-              {showMail ? (
+              {showSettings ? (
+                <Settings
+                  groups={settings}
+                  recording={recordingKey}
+                  onRecord={startRecording}
+                  onCancelRecording={stopRecording}
+                  refused={refusedKey}
+                />
+              ) : showMail ? (
                 <Mail
                   status={googleStatus}
                   inbox={mail}
