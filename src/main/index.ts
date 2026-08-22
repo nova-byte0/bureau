@@ -617,37 +617,49 @@ function asVaultNote(indexed: IndexedNote): VaultNote {
 }
 
 /**
- * The note about an event: the one that already claims it, or a new one.
+ * The note about a thing outside the vault: the one that claims it, or a new one.
  *
- * Nothing is moved and nothing is rewritten. A note that already says it is
- * about this event is opened as it stands, and if there is none, one is
- * written — once. Which is the whole of the join: the calendar never touches
- * your notes, and your notes are where the writing lives.
+ * The whole of the join, for a meeting and for a mail thread alike. Nothing
+ * out there is touched and nothing already written is rewritten: a note that
+ * says it is about this thing is opened exactly as it stands, and if there is
+ * none, one is written — once. Your notes are where the writing lives.
+ *
+ * `notesClaiming` already collapsed the reading half of this. The five things
+ * that differ between a meeting and a thread are the arguments; everything
+ * below them was the same thirty-five lines twice.
  */
-async function openEventNote(event: CalendarEvent): Promise<VaultNote | null> {
+async function openNoteClaiming(claim: {
+  /** The frontmatter key that records the claim: `event` or `message`. */
+  readonly field: string
+  readonly key: string
+  /** What the note is called after, and the day it is filed under. */
+  readonly title: string
+  readonly when: Date
+  /** The whole note, written once and never touched again. */
+  readonly text: string
+}): Promise<VaultNote | null> {
   const vaultPath = currentConfig?.vaultPath
   if (vaultPath === undefined || vaultPath === null) return null
 
-  const key = googleEventKey(event.id)
-  const claimed = notesClaiming(noteIndex, 'event')[key]
+  const claimed = notesClaiming(noteIndex, claim.field)[claim.key]
   if (claimed !== undefined) {
     const already = noteIndex.get(claimed)
     if (already !== undefined) return asVaultNote(already)
   }
 
-  const start = new Date(event.start)
-  const day = Number.isNaN(start.getTime()) ? isoDate(new Date()) : isoDate(start)
-  const baseName = attachedNoteBaseName(event.title, day)
+  const day = Number.isNaN(claim.when.getTime()) ? isoDate(new Date()) : isoDate(claim.when)
+  const baseName = attachedNoteBaseName(claim.title, day)
   if (baseName === null) return null
 
   const created = await createNote(vaultPath, baseName)
   if (created === null) return null
 
   try {
-    await writeNote(created, eventNoteText(event, key))
+    await writeNote(created, claim.text)
   } catch {
     // The file exists but is empty. Leaving it is better than deleting a file
-    // the user can see, and opening it still puts them somewhere to write.
+    // the user can already see, and opening it still puts them somewhere to
+    // write.
     return null
   }
 
@@ -658,6 +670,23 @@ async function openEventNote(event: CalendarEvent): Promise<VaultNote | null> {
   notifyVaultChanged([created], [])
 
   return asVaultNote(indexed)
+}
+
+/**
+ * The note about an event.
+ *
+ * The calendar never touches your notes: this is the only thing a meeting can
+ * cause to be written, and it happens because you clicked it.
+ */
+async function openEventNote(event: CalendarEvent): Promise<VaultNote | null> {
+  const key = googleEventKey(event.id)
+  return openNoteClaiming({
+    field: 'event',
+    key,
+    title: event.title,
+    when: new Date(event.start),
+    text: eventNoteText(event, key),
+  })
 }
 
 /**
@@ -693,49 +722,20 @@ function threadFromWindow(value: unknown): MailThread | null {
 }
 
 /**
- * The note about a thread: the one that already claims it, or a new one.
+ * The note about a mail thread.
  *
- * The same join as a meeting, and deliberately so. Nothing in the mailbox is
- * touched, nothing already written is rewritten, and a note that says it is
- * about this thread is opened exactly as it stands. Mail is read-only here in
- * both directions: Google cannot change your notes, and Bureau cannot change
- * your mail.
+ * Mail is read-only here in both directions: Google cannot change your notes,
+ * and Bureau cannot change your mail. All that is written is this note.
  */
 async function openThreadNote(thread: MailThread): Promise<VaultNote | null> {
-  const vaultPath = currentConfig?.vaultPath
-  if (vaultPath === undefined || vaultPath === null) return null
-
   const key = gmailThreadKey(thread.id)
-  const claimed = notesClaiming(noteIndex, 'message')[key]
-  if (claimed !== undefined) {
-    const already = noteIndex.get(claimed)
-    if (already !== undefined) return asVaultNote(already)
-  }
-
-  const arrived = new Date(thread.at)
-  const day = Number.isNaN(arrived.getTime()) ? isoDate(new Date()) : isoDate(arrived)
-  const baseName = attachedNoteBaseName(thread.subject, day)
-  if (baseName === null) return null
-
-  const created = await createNote(vaultPath, baseName)
-  if (created === null) return null
-
-  try {
-    await writeNote(created, threadNoteText(thread, key))
-  } catch {
-    // The file exists but is empty. Leaving it is better than deleting a file
-    // the user can already see, and opening it still puts them somewhere to
-    // write.
-    return null
-  }
-
-  // We wrote it, so the watcher will ignore its own echo and never index it.
-  const indexed = await indexNote(vaultPath, created)
-  if (indexed === null) return null
-  noteIndex.set(created, indexed)
-  notifyVaultChanged([created], [])
-
-  return asVaultNote(indexed)
+  return openNoteClaiming({
+    field: 'message',
+    key,
+    title: thread.subject,
+    when: new Date(thread.at),
+    text: threadNoteText(thread, key),
+  })
 }
 
 /**
