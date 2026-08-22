@@ -15,7 +15,33 @@
     "icon": "node resources/make-icon.mjs",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test"
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test",
+    "package": "npm run build && electron-builder"
+  },
+  "build": {
+    "appId": "com.bureau.desktop",
+    "productName": "Bureau",
+    "directories": {
+      "output": "release",
+      "buildResources": "resources"
+    },
+    "files": [
+      "out/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "resources/bureau-icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Bureau",
+      "artifactName": "${productName} Setup ${version}.${ext}"
+    }
   },
   "devDependencies": {
     "@codemirror/autocomplete": "^6.20.3",
@@ -32,6 +58,7 @@
     "@types/react-dom": "^19.2.4",
     "@vitejs/plugin-react": "^5.2.0",
     "electron": "^43.4.1",
+    "electron-builder": "^26.15.3",
     "electron-vite": "^5.0.0",
     "oxlint": "^1.79.0",
     "oxlint-tsgolint": "^7.0.2001",
