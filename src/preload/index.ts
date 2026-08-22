@@ -7,6 +7,7 @@ import type {
   GoogleStatus,
   MailConversation,
   MailInbox,
+  MailThread,
   TodayEvents,
   TodayTask,
   SearchResult,
@@ -98,6 +99,12 @@ const bureau: BureauApi = {
 
   openThread: (threadId: string): Promise<MailConversation> =>
     ipcRenderer.invoke('mail:thread', threadId) as Promise<MailConversation>,
+
+  getThreadNotes: (): Promise<Readonly<Record<string, string>>> =>
+    ipcRenderer.invoke('vault:thread-notes') as Promise<Readonly<Record<string, string>>>,
+
+  openThreadNote: (thread: MailThread): Promise<VaultNote | null> =>
+    ipcRenderer.invoke('note:for-thread', thread) as Promise<VaultNote | null>,
 
   getTodayTasks: (): Promise<readonly TodayTask[]> =>
     ipcRenderer.invoke('vault:today-tasks') as Promise<readonly TodayTask[]>,

@@ -8,8 +8,10 @@ import {
   DAILY_TEMPLATE,
   buildIndex,
   createNote,
-  eventNoteBaseName,
+  attachedNoteBaseName,
   eventNoteText,
+  threadNoteText,
+  yamlQuoted,
   fillTemplate,
   isoDate,
   openDailyNote,
@@ -732,19 +734,19 @@ describe('openDailyNote', () => {
   })
 })
 
-describe('eventNoteBaseName', () => {
+describe('attachedNoteBaseName', () => {
   it('is the title and the day, so two standups are two notes', () => {
-    expect(eventNoteBaseName('Standup', '2026-08-21')).toBe('Standup 2026-08-21')
+    expect(attachedNoteBaseName('Standup', '2026-08-21')).toBe('Standup 2026-08-21')
   })
 
   it('takes out what a filename cannot hold', () => {
-    expect(eventNoteBaseName('Review: phase 1/2?', '2026-08-21')).toBe(
+    expect(attachedNoteBaseName('Review: phase 1/2?', '2026-08-21')).toBe(
       'Review phase 1 2 2026-08-21',
     )
   })
 
   it('gives back no name when nothing usable is left', () => {
-    expect(eventNoteBaseName('///', '')).toBeNull()
+    expect(attachedNoteBaseName('///', '')).toBeNull()
   })
 })
 
@@ -804,5 +806,77 @@ describe('eventNoteText', () => {
     expect(text).toContain("event: 'google:invented1'")
     expect(text).toContain('# Design review')
     expect(text).not.toContain('date:')
+  })
+})
+
+describe('yamlQuoted', () => {
+  it('quotes a plain value', () => {
+    expect(yamlQuoted('gmail:abc123')).toBe("'gmail:abc123'")
+  })
+
+  it('doubles an apostrophe, which would otherwise end the string early', () => {
+    expect(yamlQuoted("o'brien@example.com")).toBe("'o''brien@example.com'")
+  })
+
+  it('quotes an empty value rather than writing a bare key', () => {
+    expect(yamlQuoted('')).toBe("''")
+  })
+})
+
+describe('threadNoteText', () => {
+  const thread = {
+    id: 'invented1',
+    subject: 'The quarterly numbers',
+    from: 'Jane Doe',
+    fromAddress: 'jane@example.com',
+    snippet: 'Have you had a chance to look',
+    at: new Date(2026, 7, 21, 9, 14).toISOString(),
+    unread: false,
+    messageCount: 3,
+  }
+
+  it('records which thread it is about, which is the only part read back', () => {
+    expect(threadNoteText(thread, 'gmail:invented1')).toContain("message: 'gmail:invented1'")
+  })
+
+  it('records the day the last message arrived', () => {
+    expect(threadNoteText(thread, 'gmail:invented1')).toContain("date: '2026-08-21'")
+  })
+
+  it('records who it is from, by address rather than by name', () => {
+    expect(threadNoteText(thread, 'gmail:invented1')).toContain("from: 'jane@example.com'")
+  })
+
+  it('leaves the sender out rather than writing an empty one', () => {
+    const anonymous = { ...thread, fromAddress: '' }
+    expect(threadNoteText(anonymous, 'gmail:invented1')).not.toContain('from:')
+  })
+
+  it('leaves the date out when the thread carries one it cannot read', () => {
+    const broken = { ...thread, at: 'not a date' }
+    const text = threadNoteText(broken, 'gmail:invented1')
+    expect(text).not.toContain('date:')
+    expect(text).toContain("message: 'gmail:invented1'")
+  })
+
+  it('opens with the frontmatter, so the note reads from its own title down', () => {
+    expect(threadNoteText(thread, 'gmail:invented1').startsWith('---\n')).toBe(true)
+  })
+
+  it('makes the subject the note title', () => {
+    expect(threadNoteText(thread, 'gmail:invented1')).toContain('# The quarterly numbers')
+  })
+
+  it('tags it, and nothing cleverer than that', () => {
+    expect(threadNoteText(thread, 'gmail:invented1')).toContain('#mail')
+  })
+
+  it('leaves room to write, which is the point of it', () => {
+    expect(threadNoteText(thread, 'gmail:invented1').endsWith('\n\n')).toBe(true)
+  })
+
+  it('survives an apostrophe in an address rather than writing broken YAML', () => {
+    const irish = { ...thread, fromAddress: "o'brien@example.com" }
+    expect(threadNoteText(irish, 'gmail:invented1')).toContain("from: 'o''brien@example.com'")
   })
 })

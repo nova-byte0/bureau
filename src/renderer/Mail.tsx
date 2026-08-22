@@ -1,7 +1,14 @@
 import { useState } from 'react'
 import type { ReactElement } from 'react'
 import type { GoogleStatus, MailConversation, MailInbox, MailThread } from '../shared/types'
-import { gmailLink, mailRows, mailSummary, threadRows, threadSummary } from './mail-rows'
+import {
+  gmailLink,
+  mailRows,
+  mailSummary,
+  threadHasNote,
+  threadRows,
+  threadSummary,
+} from './mail-rows'
 
 /**
  * What is waiting on a reply from you, and the thread you opened out of it.
@@ -23,10 +30,12 @@ export function Mail({
   reading,
   conversation,
   threadLoading,
+  threadNotes,
   onRefresh,
   onConnect,
   onOpenThread,
   onCloseThread,
+  onOpenThreadNote,
   onOpenLink,
 }: {
   readonly status: GoogleStatus
@@ -38,10 +47,13 @@ export function Mail({
   readonly reading: MailThread | null
   readonly conversation: MailConversation | null
   readonly threadLoading: boolean
+  /** Which threads already have a note, so the button can say which it will do. */
+  readonly threadNotes: Readonly<Record<string, string>>
   readonly onRefresh: () => void
   readonly onConnect: () => void
   readonly onOpenThread: (thread: MailThread) => void
   readonly onCloseThread: () => void
+  readonly onOpenThreadNote: (thread: MailThread) => void
   readonly onOpenLink: (url: string) => void
 }): ReactElement {
   const account = status.state === 'connected' ? status.email : ''
@@ -57,7 +69,9 @@ export function Mail({
         loading={threadLoading}
         now={now}
         account={account}
+        hasNote={threadHasNote(reading.id, threadNotes)}
         onClose={onCloseThread}
+        onOpenNote={onOpenThreadNote}
         onOpenLink={onOpenLink}
       />
     )
@@ -156,7 +170,9 @@ function ThreadPane({
   loading,
   now,
   account,
+  hasNote,
   onClose,
+  onOpenNote,
   onOpenLink,
 }: {
   readonly thread: MailThread
@@ -164,7 +180,9 @@ function ThreadPane({
   readonly loading: boolean
   readonly now: Date
   readonly account: string
+  readonly hasNote: boolean
   readonly onClose: () => void
+  readonly onOpenNote: (thread: MailThread) => void
   readonly onOpenLink: (url: string) => void
 }): ReactElement {
   const [toggled, setToggled] = useState<readonly string[]>([])
@@ -183,16 +201,28 @@ function ThreadPane({
           <h1 className="today__date">{subject}</h1>
           {rows.length > 0 && <p className="today__summary">{threadSummary(rows)}</p>}
         </div>
-        <button
-          type="button"
-          className="today__open"
-          title="Open this thread in Gmail"
-          onClick={() => {
-            onOpenLink(gmailLink(thread.id, account))
-          }}
-        >
-          ↗
-        </button>
+        <span className="thread__actions">
+          <button
+            type="button"
+            className={hasNote ? 'today__note-link today__note-link--has' : 'today__note-link'}
+            title={hasNote ? 'Open the note about this thread' : 'Write a note about this thread'}
+            onClick={() => {
+              onOpenNote(thread)
+            }}
+          >
+            {hasNote ? 'Open note' : 'Note'}
+          </button>
+          <button
+            type="button"
+            className="today__open"
+            title="Open this thread in Gmail"
+            onClick={() => {
+              onOpenLink(gmailLink(thread.id, account))
+            }}
+          >
+            ↗
+          </button>
+        </span>
       </header>
 
       {loading || conversation === null ? (

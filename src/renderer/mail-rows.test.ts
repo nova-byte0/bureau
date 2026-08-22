@@ -7,6 +7,7 @@ import {
   mailRows,
   mailSummary,
   stampLabel,
+  threadHasNote,
   threadRows,
   threadSummary,
 } from './mail-rows'
@@ -247,6 +248,20 @@ describe('threadSummary', () => {
 
   it('says so rather than reporting zero of something', () => {
     expect(threadSummary([])).toBe('There is nothing in this thread.')
+  })
+})
+
+describe('threadHasNote', () => {
+  it('recognises a thread a note already claims', () => {
+    expect(threadHasNote('t1', { 'gmail:t1': 'C:/vault/A note.md' })).toBe(true)
+  })
+
+  it('does not mistake an event claim for a thread one', () => {
+    expect(threadHasNote('t1', { 'google:t1': 'C:/vault/A meeting.md' })).toBe(false)
+  })
+
+  it('says no when nothing has been written about anything', () => {
+    expect(threadHasNote('t1', {})).toBe(false)
   })
 })
 

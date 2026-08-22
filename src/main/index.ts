@@ -10,6 +10,7 @@ import type {
   GoogleStatus,
   MailConversation,
   MailInbox,
+  MailThread,
   SearchResult,
   TodayEvents,
   TodayTask,
@@ -35,19 +36,20 @@ import {
 import { backlinksTo, buildGraph, buildLinkTargets, unresolvedTargets } from './links'
 import {
   DAILY_TASK_DAYS,
-  eventNotes,
+  notesClaiming,
   notesWithTag,
   recentDailyTasks,
   search,
   tagIndex,
 } from './search'
-import { googleEventKey } from '../shared/types'
+import { gmailThreadKey, googleEventKey } from '../shared/types'
 import { DEFAULT_CONFIG, configFile, loadConfig, saveConfig, withGoogleClient } from './config'
 import type { IndexedNote } from './vault'
 import {
   buildIndex,
-  eventNoteBaseName,
+  attachedNoteBaseName,
   eventNoteText,
+  threadNoteText,
   isoDate,
   createNote,
   ensureVault,
@@ -577,7 +579,7 @@ async function openEventNote(event: CalendarEvent): Promise<VaultNote | null> {
   if (vaultPath === undefined || vaultPath === null) return null
 
   const key = googleEventKey(event.id)
-  const claimed = eventNotes(noteIndex)[key]
+  const claimed = notesClaiming(noteIndex, 'event')[key]
   if (claimed !== undefined) {
     const already = noteIndex.get(claimed)
     if (already !== undefined) return asVaultNote(already)
@@ -585,7 +587,7 @@ async function openEventNote(event: CalendarEvent): Promise<VaultNote | null> {
 
   const start = new Date(event.start)
   const day = Number.isNaN(start.getTime()) ? isoDate(new Date()) : isoDate(start)
-  const baseName = eventNoteBaseName(event.title, day)
+  const baseName = attachedNoteBaseName(event.title, day)
   if (baseName === null) return null
 
   const created = await createNote(vaultPath, baseName)
@@ -596,6 +598,84 @@ async function openEventNote(event: CalendarEvent): Promise<VaultNote | null> {
   } catch {
     // The file exists but is empty. Leaving it is better than deleting a file
     // the user can see, and opening it still puts them somewhere to write.
+    return null
+  }
+
+  // We wrote it, so the watcher will ignore its own echo and never index it.
+  const indexed = await indexNote(vaultPath, created)
+  if (indexed === null) return null
+  noteIndex.set(created, indexed)
+  notifyVaultChanged([created], [])
+
+  return asVaultNote(indexed)
+}
+
+/**
+ * A thread as the window sent it back, checked before anything is done with it.
+ *
+ * Nothing about the mailbox is kept here — the threads were fetched and handed
+ * over — so the window has to give one back to ask for its note. That makes it
+ * input, and input from the window is checked here like everything else that
+ * crosses the bridge, our own code or not.
+ */
+function threadFromWindow(value: unknown): MailThread | null {
+  if (typeof value !== 'object' || value === null) return null
+  const record = value as Record<string, unknown>
+
+  const id = record['id']
+  const subject = record['subject']
+  const at = record['at']
+  const fromAddress = record['fromAddress']
+  if (typeof id !== 'string' || id === '') return null
+  if (typeof subject !== 'string' || subject === '') return null
+  if (typeof at !== 'string') return null
+
+  return {
+    id,
+    subject,
+    from: '',
+    fromAddress: typeof fromAddress === 'string' ? fromAddress : '',
+    snippet: '',
+    at,
+    unread: false,
+    messageCount: 0,
+  }
+}
+
+/**
+ * The note about a thread: the one that already claims it, or a new one.
+ *
+ * The same join as a meeting, and deliberately so. Nothing in the mailbox is
+ * touched, nothing already written is rewritten, and a note that says it is
+ * about this thread is opened exactly as it stands. Mail is read-only here in
+ * both directions: Google cannot change your notes, and Bureau cannot change
+ * your mail.
+ */
+async function openThreadNote(thread: MailThread): Promise<VaultNote | null> {
+  const vaultPath = currentConfig?.vaultPath
+  if (vaultPath === undefined || vaultPath === null) return null
+
+  const key = gmailThreadKey(thread.id)
+  const claimed = notesClaiming(noteIndex, 'message')[key]
+  if (claimed !== undefined) {
+    const already = noteIndex.get(claimed)
+    if (already !== undefined) return asVaultNote(already)
+  }
+
+  const arrived = new Date(thread.at)
+  const day = Number.isNaN(arrived.getTime()) ? isoDate(new Date()) : isoDate(arrived)
+  const baseName = attachedNoteBaseName(thread.subject, day)
+  if (baseName === null) return null
+
+  const created = await createNote(vaultPath, baseName)
+  if (created === null) return null
+
+  try {
+    await writeNote(created, threadNoteText(thread, key))
+  } catch {
+    // The file exists but is empty. Leaving it is better than deleting a file
+    // the user can already see, and opening it still puts them somewhere to
+    // write.
     return null
   }
 
@@ -661,7 +741,19 @@ function registerHandlers(): void {
    * take the rest of the day off the screen. One half can fail while the other
    * still shows.
    */
-  ipcMain.handle('vault:event-notes', (): Readonly<Record<string, string>> => eventNotes(noteIndex))
+  ipcMain.handle('vault:event-notes', (): Readonly<Record<string, string>> =>
+    notesClaiming(noteIndex, 'event'),
+  )
+
+  ipcMain.handle('vault:thread-notes', (): Readonly<Record<string, string>> =>
+    notesClaiming(noteIndex, 'message'),
+  )
+
+  ipcMain.handle('note:for-thread', async (_event, value: unknown): Promise<VaultNote | null> => {
+    const wanted = threadFromWindow(value)
+    if (wanted === null) return null
+    return openThreadNote(wanted)
+  })
 
   ipcMain.handle('note:for-event', async (_event, value: unknown): Promise<VaultNote | null> => {
     const wanted = eventFromWindow(value)

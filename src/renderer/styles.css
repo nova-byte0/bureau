@@ -1365,6 +1365,14 @@ body {
   color: var(--accent);
 }
 
+/* The two things you can do with a thread, kept together at the top right. */
+.thread__actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .thread {
   margin-bottom: 0.35rem;
   background: var(--card);

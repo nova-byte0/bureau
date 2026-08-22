@@ -120,6 +120,8 @@ export function App(): ReactElement {
   const [readingThread, setReadingThread] = useState<MailThread | null>(null)
   const [conversation, setConversation] = useState<MailConversation | null>(null)
   const [threadLoading, setThreadLoading] = useState(false)
+  // Which threads already have a note, read out of frontmatter by main.
+  const [threadNotes, setThreadNotes] = useState<Readonly<Record<string, string>>>({})
   const [graph, setGraph] = useState<VaultGraph>({ nodes: [], edges: [] })
 
   // What has been typed but not yet written, and the timer that will write it.
@@ -438,6 +440,9 @@ export function App(): ReactElement {
   const loadMail = useCallback((): void => {
     setMailLoading(true)
     setMailAt(new Date())
+    // From the index, so this works with no network: which threads you have
+    // already written about is a fact about your own notes.
+    void window.bureau.getThreadNotes().then(setThreadNotes)
     void window.bureau
       .getMail()
       .then((found) => {
@@ -452,6 +457,9 @@ export function App(): ReactElement {
   }, [])
 
   const openThread = useCallback((thread: MailThread): void => {
+    // Asked again on the way in, so a note written a minute ago in another
+    // view is one this thread already knows about.
+    void window.bureau.getThreadNotes().then(setThreadNotes)
     setReadingThread(thread)
     setConversation(null)
     setThreadLoading(true)
@@ -1005,8 +1013,20 @@ export function App(): ReactElement {
                   onConnect={() => {
                     onGoogle('connect')
                   }}
+                  threadNotes={threadNotes}
                   onOpenThread={openThread}
                   onCloseThread={closeThread}
+                  onOpenThreadNote={(thread) => {
+                    void window.bureau.openThreadNote(thread).then((note) => {
+                      if (note === null) return
+                      // Leaves the mail view for the note, the way a meeting
+                      // does: you asked to write, so put the writing in front.
+                      closeThread()
+                      setShowMail(false)
+                      setText(null)
+                      setSelected(note)
+                    })
+                  }}
                   onOpenLink={(url) => {
                     window.bureau.openExternal(url)
                   }}

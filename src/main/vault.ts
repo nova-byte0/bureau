@@ -2,7 +2,7 @@ import { watch } from 'chokidar'
 import type { FSWatcher } from 'chokidar'
 import { mkdir, open, readFile, readdir, rename, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
-import type { CalendarEvent, ParsedNote, VaultNote } from '../shared/types'
+import type { CalendarEvent, MailThread, ParsedNote, VaultNote } from '../shared/types'
 import { parseNote } from './parse'
 
 const MARKDOWN = '.md'
@@ -469,7 +469,7 @@ export async function openDailyNote(
  * It lives at the top of the vault like every other note — putting meetings in
  * a folder would be a filing decision made on your behalf.
  */
-export function eventNoteBaseName(title: string, date: string): string | null {
+export function attachedNoteBaseName(title: string, date: string): string | null {
   const name = fileNameFor(`${title} ${date}`)
   return name === null ? null : name.slice(0, -MARKDOWN.length)
 }
@@ -510,5 +510,57 @@ export function eventNoteText(event: CalendarEvent, key: string): string {
     if (!Number.isNaN(end.getTime())) front.push(`end: '${clockTime(end)}'`)
   }
 
-  return ['---', ...front, '---', '', `# ${event.title}`, '', '#meeting', '', ''].join('\n')
+  return attachedNoteText(front, event.title, '#meeting')
+}
+
+/**
+ * A value that will survive being read back as YAML.
+ *
+ * Single quotes are the safe quoting in YAML — there are no escapes to think
+ * about — and the one character that would end the string early is an
+ * apostrophe, which is written twice to mean itself. Nothing put through here
+ * has ever contained one, and the day something does is the day a note's
+ * frontmatter quietly stops parsing.
+ */
+export function yamlQuoted(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`
+}
+
+/**
+ * The note Bureau writes for a mail thread, once, and never touches again.
+ *
+ * The same bargain as the meeting note. The frontmatter records what the
+ * thread was when you started writing about it and is not kept in step with
+ * the mailbox afterwards: the conversation moves on, and what you wrote about
+ * it still applies to the day you wrote it. Only the `message` key is read
+ * back, and it is what lets a second click open this note rather than write
+ * another one.
+ *
+ * The subject is the heading rather than a frontmatter field, because it is
+ * the note's own title — and renaming the note should not leave it arguing
+ * with a copy of the subject line kept above it.
+ *
+ * The tag is `#mail` and nothing cleverer, for the reason `#meeting` is:
+ * whether a thread is work or personal cannot be told from a subject line
+ * without guessing, and a tag that is wrong a third of the time is one you
+ * learn to distrust.
+ */
+export function threadNoteText(thread: MailThread, key: string): string {
+  const front = [`message: ${yamlQuoted(key)}`]
+
+  const arrived = new Date(thread.at)
+  if (!Number.isNaN(arrived.getTime())) front.push(`date: ${yamlQuoted(isoDate(arrived))}`)
+  if (thread.fromAddress !== '') front.push(`from: ${yamlQuoted(thread.fromAddress)}`)
+
+  return attachedNoteText(front, thread.subject, '#mail')
+}
+
+/**
+ * The shape both attached notes share: what it is about, then the writing.
+ *
+ * One function because there are two of them now. The frontmatter differs — a
+ * meeting has times, a thread has a sender — and the rest is the same note.
+ */
+function attachedNoteText(front: readonly string[], title: string, tag: string): string {
+  return ['---', ...front, '---', '', `# ${title}`, '', tag, '', ''].join('\n')
 }

@@ -218,24 +218,30 @@ export function recentDailyTasks(
 }
 
 /**
- * Which note is about which event, read out of frontmatter.
+ * Which note is about which thing, read out of frontmatter.
  *
  * Computed from the files every time, like backlinks and tags: there is no
  * table of attachments anywhere, and deleting the index loses nothing. A note
- * claims an event by saying so in its own frontmatter, which means the claim
+ * claims something by saying so in its own frontmatter, which means the claim
  * travels with the note, survives a rename, and can be edited or removed with
  * any text editor.
  *
- * If two notes claim the same event — copy a note, keep the frontmatter — the
+ * The field is a parameter because there are two of them now — `event` for a
+ * meeting, `message` for a mail thread — and the reading of them was the same
+ * twelve lines both times. This is the rule about abstractions waiting for
+ * their second implementation, arriving.
+ *
+ * If two notes claim the same thing — copy a note, keep the frontmatter — the
  * first by path wins, so the answer is at least stable between launches.
  */
-export function eventNotes(
+export function notesClaiming(
   notes: ReadonlyMap<string, IndexedNote>,
+  field: string,
 ): Readonly<Record<string, string>> {
   const claimed: Record<string, string> = {}
 
   for (const note of [...notes.values()].sort((a, b) => a.path.localeCompare(b.path))) {
-    const key: unknown = note.parsed.frontmatter?.['event']
+    const key: unknown = note.parsed.frontmatter?.[field]
     if (typeof key !== 'string' || key === '') continue
     claimed[key] ??= note.path
   }

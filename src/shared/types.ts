@@ -225,6 +225,18 @@ export function googleEventKey(eventId: string): string {
 }
 
 /**
+ * How a note says which mail thread it is about.
+ *
+ * The thread, not the message: a thread is the unit you triage, and a note
+ * about a conversation should not go stale the moment somebody replies to it.
+ * The provider is part of the key for the same reason it is in the event's —
+ * so a second mail account somewhere else cannot collide with this one.
+ */
+export function gmailThreadKey(threadId: string): string {
+  return `gmail:${threadId}`
+}
+
+/**
  * What today looks like, or why it could not be found out.
  *
  * Never both, and never stale: nothing is cached to disk, so a day that cannot
@@ -412,6 +424,16 @@ export interface BureauApi {
    * claiming otherwise would be worth less than no app.
    */
   readonly openThread: (threadId: string) => Promise<MailConversation>
+  /**
+   * Every note that claims a mail thread, keyed by what it claims. Read out of
+   * frontmatter, like the events: the file on disk is what decides.
+   */
+  readonly getThreadNotes: () => Promise<Readonly<Record<string, string>>>
+  /**
+   * The note about this thread: opened if it exists, written if it does not.
+   * Null when it could not be made.
+   */
+  readonly openThreadNote: (thread: MailThread) => Promise<VaultNote | null>
   /**
    * Open tasks from the last week of daily notes. From the index, so this
    * works with no network and no account: your own text always shows.

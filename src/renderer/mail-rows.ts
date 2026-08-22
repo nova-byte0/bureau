@@ -7,6 +7,7 @@
  */
 
 import type { MailThread, ThreadMessage } from '../shared/types'
+import { gmailThreadKey } from '../shared/types'
 
 export interface MailRow {
   readonly id: string
@@ -186,6 +187,18 @@ export function threadSummary(rows: readonly ThreadRow[]): string {
   const names = [...new Set(rows.map((row) => row.from))]
   const count = rows.length === 1 ? 'One message' : `${String(rows.length)} messages`
   return `${count} · ${names.join(', ')}`
+}
+
+/**
+ * Has a note already claimed this thread?
+ *
+ * Out here rather than in the view for the reason the rest of this file is:
+ * the button says "Note" or "Open note" depending on the answer, and getting
+ * the key wrong would silently give you the wrong word forever — the kind of
+ * mistake a component cannot be asked about.
+ */
+export function threadHasNote(threadId: string, claims: Readonly<Record<string, string>>): boolean {
+  return claims[gmailThreadKey(threadId)] !== undefined
 }
 
 /**
