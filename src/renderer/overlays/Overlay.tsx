@@ -49,8 +49,6 @@ function Highlighted({
   )
 }
 
-export type { OverlayItem }
-
 export function Overlay({
   placeholder,
   items,

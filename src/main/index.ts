@@ -1281,14 +1281,12 @@ async function start(): Promise<void> {
   await createWindow(currentConfig)
 }
 
+// No `!== 'darwin'` guard and no `activate` handler. Bureau builds one target,
+// says "Recycle Bin" in its delete dialog, and encrypts with DPAPI: a macOS
+// branch here could never run and could never be tested, and implies a
+// portability the rest of this code does not have.
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
-})
-
-app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0 && currentConfig !== null) {
-    void createWindow(currentConfig)
-  }
+  app.quit()
 })
 
 let quitting = false

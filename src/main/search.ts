@@ -1,4 +1,4 @@
-import type { SearchHit, SearchResult, TodayTask } from '../shared/types'
+import type { SearchHit, SearchResult, TagCount, TodayTask } from '../shared/types'
 import type { IndexedNote } from './vault'
 
 /**
@@ -116,12 +116,6 @@ export function search(index: ReadonlyMap<string, IndexedNote>, query: string): 
     .sort((a, b) => b.score - a.score || a.relativePath.localeCompare(b.relativePath))
     .slice(0, MAX_RESULTS)
     .map((entry) => entry.result)
-}
-
-/** A tag, and how many notes carry it. */
-export interface TagCount {
-  readonly tag: string
-  readonly count: number
 }
 
 /**
