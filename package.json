@@ -10,7 +10,7 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc -b",
-    "lint": "oxlint src --type-aware",
+    "lint": "oxlint src resources --type-aware",
     "format": "prettier --write .",
     "icon": "node resources/make-icon.mjs",
     "format:check": "prettier --check .",

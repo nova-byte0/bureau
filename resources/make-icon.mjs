@@ -13,6 +13,14 @@
  * `npm run icon`.
  *
  * Usage: node resources/make-icon.mjs
+ *
+ * What checks this: `npm run lint` and `npm run format:check` cover it, and
+ * the assertions below cover the rest. It is outside `tsc -b` on purpose —
+ * the two project references are the app, and typing 358 lines of arithmetic
+ * in JSDoc to bring one build script inside them buys less than it costs.
+ * `PLAN.md` names this script as the exemplar of "assert every scripted
+ * edit", so it asserts on the way in — the group, the shape count, the
+ * shadow — and on the way out, by reading back what it wrote.
  */
 
 import { deflateSync } from 'node:zlib'
@@ -353,6 +361,40 @@ const entries = SIZES.map((size) => ({ size, data: png(size, render(size, shapes
 const file = ico(entries)
 writeFileSync(ICO, file)
 
+/**
+ * Read the icon back and check it is one.
+ *
+ * Everything above builds a buffer by writing numbers at offsets, which is
+ * exactly the kind of code that produces a plausible file that no icon loader
+ * will open. Windows fails at this silently — a bad .ico is a blank square.
+ */
+function verify(path) {
+  const written = readFileSync(path)
+  if (written.readUInt16LE(0) !== 0 || written.readUInt16LE(2) !== 1) {
+    throw new Error('the file that came back is not an icon')
+  }
+  const count = written.readUInt16LE(4)
+  if (count !== SIZES.length) {
+    throw new Error(`wrote ${SIZES.length} sizes, read back ${count}`)
+  }
+  for (let index = 0; index < count; index += 1) {
+    const at = 6 + index * 16
+    const length = written.readUInt32LE(at + 8)
+    const offset = written.readUInt32LE(at + 12)
+    if (offset + length > written.length) {
+      throw new Error(`entry ${index} points past the end of the file`)
+    }
+    const signature = written.subarray(offset, offset + 8)
+    if (!signature.equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+      throw new Error(`entry ${index} does not start with a PNG`)
+    }
+  }
+  return count
+}
+
+const checked = verify(ICO)
+
 console.log(`wrote ${ICO}`)
 console.log(`  ${entries.length} sizes: ${SIZES.join(', ')}`)
 console.log(`  ${file.length.toLocaleString()} bytes`)
+console.log(`  read back ${checked} entries, each one a PNG at the offset claimed for it`)
