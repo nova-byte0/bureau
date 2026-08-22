@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactElement } from 'react'
 import type { OverlayItem } from '../commands'
-import { rank } from '../commands'
+import { rank, revealed } from '../commands'
 
 /**
  * The floating list that steals the keyboard.
@@ -79,7 +79,13 @@ export function Overlay({
   const matches = useMemo(
     () =>
       onQuery === undefined
-        ? rank(items, query, (item) => item.label)
+        ? rank(
+            // A hidden item is not in the list until it is asked for by name.
+            // The rule is `revealed`, tested there; nothing is decided here.
+            items.filter((item) => revealed(item, query)),
+            query,
+            (item) => item.label,
+          )
         : items.map((item) => ({ item, positions: [] as readonly number[] })),
     [items, query, onQuery],
   )

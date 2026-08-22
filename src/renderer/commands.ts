@@ -19,6 +19,8 @@ export interface OverlayItem {
   readonly label: string
   /** Shown dimmed on the right: a hotkey, where the note lives, a matching line. */
   readonly hint?: string
+  /** Absent from the list until its label is typed in full. See `revealed`. */
+  readonly hidden?: true
 }
 
 export type OverlayKind = 'palette' | 'switcher' | 'search'
@@ -36,6 +38,15 @@ export interface Command {
   readonly label: string
   readonly hotkey?: Hotkey
   readonly run: () => void
+  /**
+   * Kept out of the palette until somebody types its name exactly.
+   *
+   * The app's rule is that a mechanism nobody can see is not a feature, and
+   * this is the one deliberate exception to it: a thing whose whole value is
+   * that it has no way in. An explicit flag on one command is what stops that
+   * exception from spreading — anything not marked is listed, as before.
+   */
+  readonly hidden?: true
 }
 
 /** The part of a keyboard event that matters here. KeyboardEvent satisfies it. */
@@ -120,6 +131,22 @@ export function fuzzyMatch(query: string, text: string): FuzzyMatch | null {
   return { score: score - Math.floor(haystack.length / 12), positions }
 }
 
+/**
+ * Whether a hidden item should be shown for what has been typed.
+ *
+ * Exact, case-insensitive, whitespace-trimmed equality — deliberately not
+ * `fuzzyMatch`. Fuzzy is a subsequence match, so a hidden item called
+ * "Kismet" would surface on "k", on "is", on "set", and on a fair share of
+ * everything else anybody ever types into the palette. Exact means you have
+ * to already know, which is the entire point of it being hidden.
+ *
+ * An item that is not hidden is always shown; this decides nothing about it.
+ */
+export function revealed(item: OverlayItem, query: string): boolean {
+  if (item.hidden !== true) return true
+  return query.trim().toLowerCase() === item.label.trim().toLowerCase()
+}
+
 export interface Ranked<T> {
   readonly item: T
   readonly positions: readonly number[]
@@ -164,6 +191,7 @@ export function overlayItemsFor(
       id: command.id,
       label: command.label,
       hint: command.hotkey === undefined ? undefined : formatHotkey(command.hotkey),
+      hidden: command.hidden,
     }))
   }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Command, KeyPress } from './commands'
+import type { Command, KeyPress, OverlayItem } from './commands'
 import {
   conflictingCommand,
   formatHotkey,
@@ -12,6 +12,7 @@ import {
   overlayItemsFor,
   rank,
   readHotkey,
+  revealed,
   withHotkeys,
   writeHotkey,
 } from './commands'
@@ -383,5 +384,41 @@ describe('naming a key on a button', () => {
     ['a key that came back empty', ''],
   ])('says nothing about %s rather than an empty bracket', (_label, key) => {
     expect(labelWithKey('New note', key)).toBe('New note')
+  })
+})
+
+describe('a command that is not in the list', () => {
+  const kismet: OverlayItem = { id: 'colophon.open', label: 'Kismet', hidden: true }
+  const ordinary: OverlayItem = { id: 'note.new', label: 'New note' }
+
+  it('shows an ordinary command whatever has been typed', () => {
+    expect(revealed(ordinary, '')).toBe(true)
+    expect(revealed(ordinary, 'new')).toBe(true)
+  })
+
+  it('hides the hidden one when nothing has been typed', () => {
+    expect(revealed(kismet, '')).toBe(false)
+  })
+
+  it('shows it when its name is typed in full, in any case, with stray spaces', () => {
+    for (const query of ['Kismet', 'kismet', 'KISMET', '  kismet  ']) {
+      expect(revealed(kismet, query)).toBe(true)
+    }
+  })
+
+  it.each(['k', 'kis', 'kismets', 'ki smet', 'ksmt'])(
+    'stays hidden for %o, which a fuzzy match would have let through',
+    (query) => {
+      expect(revealed(kismet, query)).toBe(false)
+    },
+  )
+
+  it('carries the flag from the command onto the row the palette draws', () => {
+    const commands: readonly Command[] = [
+      { id: 'note.new', label: 'New note', run: () => undefined },
+      { id: 'colophon.open', label: 'Kismet', hidden: true, run: () => undefined },
+    ]
+    const items = overlayItemsFor('palette', { commands, notes: [], results: [] })
+    expect(items.map((item) => item.hidden)).toEqual([undefined, true])
   })
 })
