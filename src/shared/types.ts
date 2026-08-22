@@ -345,6 +345,39 @@ export type MailConversation =
   | { readonly state: 'error'; readonly message: string }
 
 /**
+ * The heading a draft reply lives under, and who it is addressed to.
+ *
+ * The address sits in the heading rather than in the draft itself, so that
+ * copying the draft copies what you wrote and not a To: line that the mail
+ * client already knows.
+ */
+export function replyHeading(to: string): string {
+  return to === '' ? '## Reply' : `## Reply to ${to}`
+}
+
+/**
+ * The draft out of a note, or null when the note has none.
+ *
+ * Everything under the reply heading up to the next heading of any level,
+ * which is what keeps the quoted message — and anything else you happened to
+ * write in this note — out of what gets copied.
+ *
+ * Both sides need this and they have to agree: main writes the section and the
+ * window reads it back to put it on the clipboard. A convention held in two
+ * places is a convention that drifts, so it is held here, in the file that
+ * exists for exactly that.
+ */
+export function draftIn(text: string): string | null {
+  const lines = text.split('\n')
+  const start = lines.findIndex((line) => /^##\s+Reply\b/.test(line))
+  if (start === -1) return null
+
+  const rest = lines.slice(start + 1)
+  const ends = rest.findIndex((line) => /^#{1,6}\s/.test(line))
+  return (ends === -1 ? rest : rest.slice(0, ends)).join('\n').trim()
+}
+
+/**
  * Exactly the messages the window may send to the main process.
  *
  * This list is the whole attack surface. Note what is missing: there is no
@@ -434,6 +467,18 @@ export interface BureauApi {
    * Null when it could not be made.
    */
   readonly openThreadNote: (thread: MailThread) => Promise<VaultNote | null>
+  /**
+   * The same note, with somewhere to write the reply and the message quoted
+   * underneath it. The quote is built by the window, which already has the
+   * thread on screen; main only decides where in the note it goes.
+   *
+   * A draft, and only ever a draft. Bureau holds no scope that could send it:
+   * Google grants no way to manage drafts without also granting send, so the
+   * draft stays here, in a file of yours, and you send it yourself.
+   */
+  readonly openThreadDraft: (thread: MailThread, quote: string) => Promise<VaultNote | null>
+  /** Put text on the system clipboard. Main owns it, as it owns every OS thing. */
+  readonly copyToClipboard: (text: string) => void
   /**
    * Open tasks from the last week of daily notes. From the index, so this
    * works with no network and no account: your own text always shows.

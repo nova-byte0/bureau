@@ -28,6 +28,12 @@
       "rules": {
         "no-restricted-imports": ["error", { "patterns": ["*"] }]
       }
+    },
+    {
+      "files": ["src/shared/**/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
     }
   ]
 }

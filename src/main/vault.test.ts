@@ -4,13 +4,16 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { FSWatcher } from 'chokidar'
 import { stat } from 'node:fs/promises'
+import { draftIn } from '../shared/types'
 import {
   DAILY_TEMPLATE,
   buildIndex,
   createNote,
   attachedNoteBaseName,
   eventNoteText,
+  replySection,
   threadNoteText,
+  withReplySection,
   yamlQuoted,
   fillTemplate,
   isoDate,
@@ -878,5 +881,71 @@ describe('threadNoteText', () => {
   it('survives an apostrophe in an address rather than writing broken YAML', () => {
     const irish = { ...thread, fromAddress: "o'brien@example.com" }
     expect(threadNoteText(irish, 'gmail:invented1')).toContain("from: 'o''brien@example.com'")
+  })
+})
+
+describe('replySection', () => {
+  const quote = ['> Jane Doe · Yesterday, 17:40', '>', '> Are we still on?'].join('\n')
+
+  it('puts the draft above the quote, which is what keeps them apart', () => {
+    const section = replySection('jane@example.com', quote)
+    expect(section.indexOf('## Reply')).toBeLessThan(section.indexOf('## What they wrote'))
+  })
+
+  it('addresses it to whoever you are answering', () => {
+    expect(replySection('jane@example.com', quote)).toContain('## Reply to jane@example.com')
+  })
+
+  it('leaves the draft itself empty, because it is yours to write', () => {
+    expect(draftIn(replySection('jane@example.com', quote))).toBe('')
+  })
+
+  it('reads back exactly what a draft written into it would say', () => {
+    const written = replySection('jane@example.com', quote).replace(
+      '## Reply to jane@example.com\n',
+      '## Reply to jane@example.com\nTuesday works.',
+    )
+    expect(draftIn(written)).toBe('Tuesday works.')
+  })
+
+  it('writes no quote heading when there is nothing to quote', () => {
+    expect(replySection('jane@example.com', '   ')).not.toContain('What they wrote')
+  })
+})
+
+describe('withReplySection', () => {
+  const note = ['---', "message: 'gmail:abc'", '---', '', '# A thread', '', '#mail', ''].join('\n')
+  const section = replySection('jane@example.com', '> Are we still on?')
+
+  it('adds somewhere to write to a note that has none', () => {
+    expect(draftIn(withReplySection(note, section))).toBe('')
+  })
+
+  it('leaves what was already in the note alone', () => {
+    const grown = withReplySection(note, section)
+    expect(grown).toContain("message: 'gmail:abc'")
+    expect(grown).toContain('# A thread')
+    expect(grown).toContain('#mail')
+  })
+
+  it('does not write a second one, however many times you ask', () => {
+    const once = withReplySection(note, section)
+    const twice = withReplySection(once, section)
+    expect(twice).toBe(once)
+  })
+
+  it('does not touch a draft you have already written', () => {
+    const written = withReplySection(note, section).replace(
+      '## Reply to jane@example.com\n',
+      '## Reply to jane@example.com\nTuesday works.',
+    )
+    expect(withReplySection(written, section)).toBe(written)
+    expect(draftIn(withReplySection(written, section))).toBe('Tuesday works.')
+  })
+
+  it('separates itself from the writing above rather than running into it', () => {
+    expect(withReplySection('# A thread\n\nSome notes.', section)).toContain(
+      'Some notes.\n\n## Reply',
+    )
   })
 })

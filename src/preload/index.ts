@@ -106,6 +106,13 @@ const bureau: BureauApi = {
   openThreadNote: (thread: MailThread): Promise<VaultNote | null> =>
     ipcRenderer.invoke('note:for-thread', thread) as Promise<VaultNote | null>,
 
+  openThreadDraft: (thread: MailThread, quote: string): Promise<VaultNote | null> =>
+    ipcRenderer.invoke('note:for-thread-draft', thread, quote) as Promise<VaultNote | null>,
+
+  copyToClipboard: (text: string): void => {
+    ipcRenderer.send('clipboard:write', text)
+  },
+
   getTodayTasks: (): Promise<readonly TodayTask[]> =>
     ipcRenderer.invoke('vault:today-tasks') as Promise<readonly TodayTask[]>,
 

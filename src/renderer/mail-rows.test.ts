@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { MailThread, ThreadMessage } from '../shared/types'
+import type { ThreadRow } from './mail-rows'
 import {
   arrivedLabel,
   fileSize,
   gmailLink,
   mailRows,
   mailSummary,
+  messageToAnswer,
+  quotedMessage,
   stampLabel,
   threadHasNote,
   threadRows,
@@ -274,5 +277,84 @@ describe('gmailLink', () => {
 
   it('leaves the account out when there is not one to name', () => {
     expect(gmailLink('t1', '')).toBe('https://mail.google.com/mail/#all/t1')
+  })
+})
+
+describe('quotedMessage', () => {
+  const row = (partial: Partial<ThreadRow>): ThreadRow => ({
+    id: 'a',
+    from: 'Jane Doe',
+    fromAddress: 'jane@example.com',
+    when: 'Yesterday, 17:40',
+    body: 'Are we still on?',
+    preview: 'Are we still on?',
+    quoted: null,
+    attachments: [],
+    converted: false,
+    truncated: false,
+    fromMe: false,
+    open: true,
+    ...partial,
+  })
+
+  it('names who wrote it and when, above what they wrote', () => {
+    expect(quotedMessage(row({}))).toBe('> Jane Doe · Yesterday, 17:40\n>\n> Are we still on?')
+  })
+
+  it('quotes every line, so the note renders it as a quotation', () => {
+    const lines = quotedMessage(row({ body: 'One\nTwo\nThree' })).split('\n')
+    expect(lines.every((line) => line.startsWith('>'))).toBe(true)
+  })
+
+  it('leaves blank lines blank rather than trailing a space', () => {
+    expect(quotedMessage(row({ body: 'One\n\nTwo' }))).toContain('>\n> Two')
+  })
+
+  it('says You when the message is your own', () => {
+    expect(quotedMessage(row({ fromMe: true }))).toContain('> You ·')
+  })
+
+  it('names the sender even when the time could not be read', () => {
+    expect(quotedMessage(row({ when: '' }))).toContain('> Jane Doe')
+  })
+
+  it('cuts a very long message rather than copying a mailbox into your vault', () => {
+    const long = Array.from({ length: 200 }, (_unused, i) => `line ${String(i)}`).join('\n')
+    const quoted = quotedMessage(row({ body: long }))
+    expect(quoted.split('\n').length).toBeLessThan(50)
+    expect(quoted.endsWith('> …')).toBe(true)
+  })
+})
+
+describe('messageToAnswer', () => {
+  const row = (id: string, fromMe: boolean): ThreadRow => ({
+    id,
+    from: fromMe ? 'You' : 'Jane Doe',
+    fromAddress: fromMe ? 'you@example.com' : 'jane@example.com',
+    when: 'Yesterday, 17:40',
+    body: `body ${id}`,
+    preview: `body ${id}`,
+    quoted: null,
+    attachments: [],
+    converted: false,
+    truncated: false,
+    fromMe,
+    open: false,
+  })
+
+  it('answers the last message somebody else wrote', () => {
+    expect(messageToAnswer([row('a', false), row('b', false)])?.id).toBe('b')
+  })
+
+  it('skips past your own, since quoting yourself helps nobody', () => {
+    expect(messageToAnswer([row('a', false), row('b', true)])?.id).toBe('a')
+  })
+
+  it('falls back to the last message in a thread you wrote all of', () => {
+    expect(messageToAnswer([row('a', true), row('b', true)])?.id).toBe('b')
+  })
+
+  it('has nothing to answer in an empty thread', () => {
+    expect(messageToAnswer([])).toBeNull()
   })
 })

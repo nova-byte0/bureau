@@ -20,6 +20,7 @@ import { Mail } from './Mail'
 import { Today } from './Today'
 import type { EditorView } from '@codemirror/view'
 import { Editor, jumpToLine } from './editor/Editor'
+import { draftIn } from '../shared/types'
 import type { FormatAction } from './editor/format'
 import { applyFormat } from './editor/format'
 import type { WikiLinkContext } from './editor/wikilink'
@@ -122,6 +123,10 @@ export function App(): ReactElement {
   const [threadLoading, setThreadLoading] = useState(false)
   // Which threads already have a note, read out of frontmatter by main.
   const [threadNotes, setThreadNotes] = useState<Readonly<Record<string, string>>>({})
+  // Whether the open note has a draft reply in it, and so whether there is
+  // anything for the copy button to copy. Answered from the text when a note
+  // opens and again on every save, rather than on every keystroke.
+  const [hasDraft, setHasDraft] = useState(false)
   const [graph, setGraph] = useState<VaultGraph>({ nodes: [], edges: [] })
 
   // What has been typed but not yet written, and the timer that will write it.
@@ -140,6 +145,9 @@ export function App(): ReactElement {
     pending.current = null
     const written = await window.bureau.writeNote(outstanding.path, outstanding.text)
     setSaveState(written ? 'clean' : 'failed')
+    // Half a second behind the keystroke that wrote `## Reply`, which is soon
+    // enough for a button and far cheaper than asking on every one of them.
+    setHasDraft(draftIn(outstanding.text) !== null)
     // Saving is what moves the modified time, so it is the moment to ask for
     // it again rather than leaving the line under the title saying yesterday.
     if (written) setEditedAt(await window.bureau.noteEditedAt(outstanding.path).catch(() => null))
@@ -456,6 +464,21 @@ export function App(): ReactElement {
       })
   }, [])
 
+  /**
+   * Leave the mail view for the note, the way a meeting already does: you
+   * asked to write about something, so the writing goes in front of you.
+   */
+  const openAttachedNote = useCallback(
+    (note: VaultNote | null): void => {
+      if (note === null) return
+      closeThread()
+      setShowMail(false)
+      setText(null)
+      setSelected(note)
+    },
+    [closeThread],
+  )
+
   const openThread = useCallback((thread: MailThread): void => {
     // Asked again on the way in, so a note written a minute ago in another
     // view is one this thread already knows about.
@@ -538,6 +561,23 @@ export function App(): ReactElement {
     if (view !== null) applyFormat(view, action)
   }, [])
 
+  /**
+   * The draft on the clipboard, read out of the editor rather than out of the
+   * last save, so that what you copy is what is on the screen.
+   *
+   * Returns whether there was anything to copy, which is what lets the button
+   * say so. Bureau cannot send this: it is a paragraph, and the sending is
+   * yours to do.
+   */
+  const copyDraft = useCallback((): boolean => {
+    const view = editorView.current
+    if (view === null) return false
+    const draft = draftIn(view.state.doc.toString())
+    if (draft === null || draft === '') return false
+    window.bureau.copyToClipboard(draft)
+    return true
+  }, [])
+
   const commands = useMemo<readonly Command[]>(
     () => [
       { id: 'note.new', label: 'New note', hotkey: { key: 'n', ctrl: true }, run: newNote },
@@ -609,6 +649,13 @@ export function App(): ReactElement {
         run: toggleSidebar,
       },
       {
+        id: 'draft.copy',
+        label: 'Copy the draft reply',
+        run: () => {
+          copyDraft()
+        },
+      },
+      {
         id: 'format.bold',
         label: 'Bold',
         hotkey: { key: 'b', ctrl: true },
@@ -663,6 +710,7 @@ export function App(): ReactElement {
       toggleSidebar,
       toggleBacklinks,
       format,
+      copyDraft,
       google,
       onGoogle,
       selected,
@@ -736,10 +784,12 @@ export function App(): ReactElement {
         pending.current = null
         setUnreadable(true)
         setText(null)
+        setHasDraft(false)
         return
       }
       setUnreadable(false)
       setText(contents)
+      setHasDraft(draftIn(contents) !== null)
     }
     const loadEdited = async (): Promise<void> => {
       const edited = await window.bureau.noteEditedAt(selected.path).catch(() => null)
@@ -983,6 +1033,7 @@ export function App(): ReactElement {
               onGraph: toggleGraphView,
             }}
             saveState={saveState}
+            draft={{ present: hasDraft, onCopy: copyDraft }}
             onFormat={format}
             rename={{
               active: renaming,
@@ -1017,15 +1068,10 @@ export function App(): ReactElement {
                   onOpenThread={openThread}
                   onCloseThread={closeThread}
                   onOpenThreadNote={(thread) => {
-                    void window.bureau.openThreadNote(thread).then((note) => {
-                      if (note === null) return
-                      // Leaves the mail view for the note, the way a meeting
-                      // does: you asked to write, so put the writing in front.
-                      closeThread()
-                      setShowMail(false)
-                      setText(null)
-                      setSelected(note)
-                    })
+                    void window.bureau.openThreadNote(thread).then(openAttachedNote)
+                  }}
+                  onDraftReply={(thread, quote) => {
+                    void window.bureau.openThreadDraft(thread, quote).then(openAttachedNote)
                   }}
                   onOpenLink={(url) => {
                     window.bureau.openExternal(url)

@@ -392,6 +392,21 @@ body {
   color: var(--ink);
 }
 
+/* A word rather than a glyph, so it needs room and a rule around it to read
+   as the one button in this row that does something to the whole note. */
+.tool--wide {
+  margin-left: 0.35rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--rule);
+}
+
+/* Said, and gone again. Ochre is what you can act on, and for a moment this
+   is what you just acted on. */
+.tool--done {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .bar__right {
   margin-left: auto;
   display: flex;

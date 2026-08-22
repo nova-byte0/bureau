@@ -5,6 +5,8 @@ import {
   gmailLink,
   mailRows,
   mailSummary,
+  messageToAnswer,
+  quotedMessage,
   threadHasNote,
   threadRows,
   threadSummary,
@@ -36,6 +38,7 @@ export function Mail({
   onOpenThread,
   onCloseThread,
   onOpenThreadNote,
+  onDraftReply,
   onOpenLink,
 }: {
   readonly status: GoogleStatus
@@ -54,6 +57,7 @@ export function Mail({
   readonly onOpenThread: (thread: MailThread) => void
   readonly onCloseThread: () => void
   readonly onOpenThreadNote: (thread: MailThread) => void
+  readonly onDraftReply: (thread: MailThread, quote: string) => void
   readonly onOpenLink: (url: string) => void
 }): ReactElement {
   const account = status.state === 'connected' ? status.email : ''
@@ -72,6 +76,7 @@ export function Mail({
         hasNote={threadHasNote(reading.id, threadNotes)}
         onClose={onCloseThread}
         onOpenNote={onOpenThreadNote}
+        onDraftReply={onDraftReply}
         onOpenLink={onOpenLink}
       />
     )
@@ -173,6 +178,7 @@ function ThreadPane({
   hasNote,
   onClose,
   onOpenNote,
+  onDraftReply,
   onOpenLink,
 }: {
   readonly thread: MailThread
@@ -183,6 +189,7 @@ function ThreadPane({
   readonly hasNote: boolean
   readonly onClose: () => void
   readonly onOpenNote: (thread: MailThread) => void
+  readonly onDraftReply: (thread: MailThread, quote: string) => void
   readonly onOpenLink: (url: string) => void
 }): ReactElement {
   const [toggled, setToggled] = useState<readonly string[]>([])
@@ -202,6 +209,18 @@ function ThreadPane({
           {rows.length > 0 && <p className="today__summary">{threadSummary(rows)}</p>}
         </div>
         <span className="thread__actions">
+          <button
+            type="button"
+            className="today__note-link"
+            title="Write the reply in a note. Bureau cannot send it, and never will."
+            disabled={rows.length === 0}
+            onClick={() => {
+              const answering = messageToAnswer(rows)
+              onDraftReply(thread, answering === null ? '' : quotedMessage(answering))
+            }}
+          >
+            Draft a reply
+          </button>
           <button
             type="button"
             className={hasNote ? 'today__note-link today__note-link--has' : 'today__note-link'}

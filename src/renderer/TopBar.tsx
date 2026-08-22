@@ -1,9 +1,20 @@
+import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { VaultNote } from '../shared/types'
 import type { FormatAction } from './editor/format'
 
 /** Whether what you have typed is on disk yet. */
 export type SaveState = 'clean' | 'pending' | 'failed'
+
+/**
+ * Whether the open note holds a draft reply, and how to put it on the
+ * clipboard. The copy says whether it found anything, which is what lets the
+ * button confirm rather than leaving you wondering.
+ */
+export interface DraftControls {
+  readonly present: boolean
+  readonly onCopy: () => boolean
+}
 
 /** Renaming is a small state machine, so it travels as one thing. */
 export interface RenameControls {
@@ -76,6 +87,7 @@ export function TopBar({
   onToggleSidebar,
   rename,
   saveState,
+  draft,
   onFormat,
   views,
 }: {
@@ -84,6 +96,7 @@ export function TopBar({
   readonly onToggleSidebar: () => void
   readonly rename: RenameControls
   readonly saveState: SaveState
+  readonly draft: DraftControls
   readonly onFormat: (action: FormatAction) => void
   readonly views: ViewToggles
 }): ReactElement {
@@ -121,6 +134,12 @@ export function TopBar({
               {button.glyph}
             </button>
           ))}
+          {/*
+           * Only when there is one. A button offering to copy a draft that is
+           * not there would be a promise the note cannot keep — and it is the
+           * only visible way to the clipboard, so it has to mean it.
+           */}
+          {draft.present && <CopyDraftButton onCopy={draft.onCopy} />}
         </span>
       )}
 
@@ -197,5 +216,43 @@ export function TopBar({
         {saveState === 'failed' && <span className="bar__save bar__save--failed">Not saved</span>}
       </span>
     </header>
+  )
+}
+
+/**
+ * Copy the draft, and say that it did.
+ *
+ * The word changes for a moment rather than a toast appearing somewhere else:
+ * you are looking at the button, so the answer belongs on the button.
+ */
+function CopyDraftButton({ onCopy }: { readonly onCopy: () => boolean }): ReactElement {
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (!copied) return
+    const timer = window.setTimeout(() => {
+      setCopied(false)
+    }, 1600)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [copied])
+
+  return (
+    <button
+      type="button"
+      className={copied ? 'tool tool--wide tool--done' : 'tool tool--wide'}
+      title="Copy the draft reply. Bureau cannot send it for you."
+      onMouseDown={(event) => {
+        // Keep the focus in the editor, so the draft being copied is the one
+        // on the screen rather than whatever was open before.
+        event.preventDefault()
+      }}
+      onClick={() => {
+        setCopied(onCopy())
+      }}
+    >
+      {copied ? 'Copied' : 'Copy draft'}
+    </button>
   )
 }

@@ -1,4 +1,13 @@
-import { BrowserWindow, app, dialog, ipcMain, safeStorage, session, shell } from 'electron'
+import {
+  BrowserWindow,
+  app,
+  clipboard,
+  dialog,
+  ipcMain,
+  safeStorage,
+  session,
+  shell,
+} from 'electron'
 import { existsSync } from 'node:fs'
 import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
@@ -49,7 +58,9 @@ import {
   buildIndex,
   attachedNoteBaseName,
   eventNoteText,
+  replySection,
   threadNoteText,
+  withReplySection,
   isoDate,
   createNote,
   ensureVault,
@@ -688,6 +699,57 @@ async function openThreadNote(thread: MailThread): Promise<VaultNote | null> {
   return asVaultNote(indexed)
 }
 
+/**
+ * How much of somebody else's message Bureau will write into your vault.
+ *
+ * A quote is for remembering what you are answering, not for keeping a copy of
+ * the mailbox. Past this, the thread is still at Google and the ↗ is there.
+ */
+const MAX_QUOTE = 4_000
+
+/**
+ * The note about a thread, with somewhere to write the reply in it.
+ *
+ * A draft and nothing more. There is no scope here that could send it, and
+ * there deliberately never will be: Google grants no way to manage drafts
+ * without also granting send, so asking for one would hand this app a
+ * capability it has promised not to have. The draft is a file of yours; you
+ * send it yourself.
+ */
+async function openThreadDraft(thread: MailThread, quote: string): Promise<VaultNote | null> {
+  const note = await openThreadNote(thread)
+  if (note === null) return null
+
+  const existing = await readNote(note.path)
+  if (existing === null) return note
+
+  const withDraft = withReplySection(
+    existing,
+    replySection(thread.fromAddress, quote.slice(0, MAX_QUOTE)),
+  )
+  // Already had one. Nothing to write, and rewriting the file would move its
+  // modified time for no change at all.
+  if (withDraft === existing) return note
+
+  try {
+    await writeNote(note.path, withDraft)
+  } catch {
+    // The note exists and opens; it simply has nowhere to write the reply yet.
+    return note
+  }
+
+  const vaultPath = currentConfig?.vaultPath
+  if (vaultPath === undefined || vaultPath === null) return note
+
+  // We wrote it, so the watcher will ignore its own echo and never index it.
+  const indexed = await indexNote(vaultPath, note.path)
+  if (indexed === null) return note
+  noteIndex.set(note.path, indexed)
+  notifyVaultChanged([note.path], [])
+
+  return asVaultNote(indexed)
+}
+
 function registerHandlers(): void {
   ipcMain.handle('config:get', (): AppConfig => currentConfig ?? DEFAULT_CONFIG)
 
@@ -753,6 +815,25 @@ function registerHandlers(): void {
     const wanted = threadFromWindow(value)
     if (wanted === null) return null
     return openThreadNote(wanted)
+  })
+
+  ipcMain.handle(
+    'note:for-thread-draft',
+    async (_event, value: unknown, quote: unknown): Promise<VaultNote | null> => {
+      const wanted = threadFromWindow(value)
+      if (wanted === null) return null
+      return openThreadDraft(wanted, typeof quote === 'string' ? quote : '')
+    },
+  )
+
+  /**
+   * The clipboard, which the window cannot reach and main can.
+   *
+   * Fire and forget, like opening a link: the window is telling the operating
+   * system something rather than asking it a question.
+   */
+  ipcMain.on('clipboard:write', (_event, text: unknown) => {
+    if (typeof text === 'string' && text !== '') clipboard.writeText(text)
   })
 
   ipcMain.handle('note:for-event', async (_event, value: unknown): Promise<VaultNote | null> => {

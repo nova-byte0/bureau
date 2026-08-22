@@ -212,3 +212,39 @@ export function gmailLink(threadId: string, email: string): string {
   const account = email === '' ? '' : `?authuser=${encodeURIComponent(email)}`
   return `https://mail.google.com/mail/${account}#all/${threadId}`
 }
+
+/** Lines of a quoted message kept, before it stops being context and starts being a copy. */
+const QUOTE_LINES = 40
+
+/**
+ * A message, as it reads quoted underneath a draft.
+ *
+ * Markdown's own quote syntax, so the note renders it as a quotation and the
+ * live preview draws the bar down its left edge — the same thing you would
+ * have typed if you had pasted it in yourself.
+ *
+ * Built here rather than in main because the window already has the thread on
+ * screen and already knows how a message reads: who it was from and when, in
+ * the words the rest of this file chose.
+ */
+export function quotedMessage(row: ThreadRow): string {
+  const who = row.fromMe ? 'You' : row.from
+  const heading = row.when === '' ? who : `${who} · ${row.when}`
+
+  const lines = row.body.split('\n')
+  const kept = lines.slice(0, QUOTE_LINES)
+  if (lines.length > kept.length) kept.push('…')
+
+  return [heading, '', ...kept].map((line) => (line === '' ? '>' : `> ${line}`)).join('\n')
+}
+
+/**
+ * The message a reply is answering: the last one, unless it is yours.
+ *
+ * A thread you spoke last in is one you are adding to rather than answering,
+ * and quoting your own words back at yourself is no help. So the last message
+ * somebody else wrote is the one that goes under the draft.
+ */
+export function messageToAnswer(rows: readonly ThreadRow[]): ThreadRow | null {
+  return [...rows].reverse().find((row) => !row.fromMe) ?? rows.at(-1) ?? null
+}

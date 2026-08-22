@@ -3,6 +3,7 @@ import type { FSWatcher } from 'chokidar'
 import { mkdir, open, readFile, readdir, rename, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import type { CalendarEvent, MailThread, ParsedNote, VaultNote } from '../shared/types'
+import { draftIn, replyHeading } from '../shared/types'
 import { parseNote } from './parse'
 
 const MARKDOWN = '.md'
@@ -563,4 +564,38 @@ export function threadNoteText(thread: MailThread, key: string): string {
  */
 function attachedNoteText(front: readonly string[], title: string, tag: string): string {
   return ['---', ...front, '---', '', `# ${title}`, '', tag, '', ''].join('\n')
+}
+
+/**
+ * Somewhere to write the reply, with what you are answering underneath it.
+ *
+ * Two headings rather than one, and the order matters both ways. Your draft is
+ * at the top because that is what you came to write and what gets copied; the
+ * quote is below it, under its own heading, which is exactly what stops the
+ * copy taking somebody else's words along with yours.
+ *
+ * The quote is a copy of somebody else's mail written into your vault, which
+ * is a thing Bureau otherwise never does. The difference is that you asked for
+ * it: this is not a cache that appears behind you, it is a paragraph put into
+ * a note because you clicked a button, the same as if you had pasted it.
+ */
+export function replySection(to: string, quote: string): string {
+  const lines = [replyHeading(to), '', '']
+  if (quote.trim() !== '') lines.push('## What they wrote', '', quote.trimEnd(), '')
+  return lines.join('\n')
+}
+
+/**
+ * The note with a reply section in it, or the note exactly as it was.
+ *
+ * Clicking Draft twice must not write two of them. What is already there is
+ * left alone rather than refreshed, for the same reason the rest of an
+ * attached note is: the thread moves on, and what you have written about it
+ * stays true to the day you wrote it. If a newer message needs quoting, the
+ * quote is a paragraph and you have an editor.
+ */
+export function withReplySection(text: string, section: string): string {
+  if (draftIn(text) !== null) return text
+  const body = text.replace(/\s+$/, '')
+  return `${body}\n\n${section}`
 }
