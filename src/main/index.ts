@@ -830,7 +830,43 @@ function settingsFromWindow(value: unknown, current: AppConfig): AppConfig {
 }
 
 function registerHandlers(): void {
+  /* -- settings, in one small JSON file ------------------------------------ */
+
   ipcMain.handle('config:get', (): AppConfig => currentConfig ?? DEFAULT_CONFIG)
+
+  /**
+   * Everything a settings screen may change, in one channel.
+   *
+   * The window is our own code, but it is still the untrusted side of the
+   * bridge, so anything that arrives here is checked before it is stored.
+   *
+   * The config goes back so the window never has to guess what was accepted:
+   * what it gets is what is now true, including the fields it did not send and
+   * the ones that were refused.
+   */
+  ipcMain.handle('config:save-settings', (_event, patch: unknown): AppConfig => {
+    const before = currentConfig ?? DEFAULT_CONFIG
+    currentConfig = settingsFromWindow(patch, before)
+    if (mainWindow !== null && currentConfig.theme !== before.theme) {
+      applyChrome(mainWindow, currentConfig.theme)
+    }
+    scheduleConfigSave()
+    return currentConfig
+  })
+
+  ipcMain.handle('config:set-sidebar', (_event, visible: unknown): void => {
+    if (typeof visible !== 'boolean') return
+    currentConfig = { ...(currentConfig ?? DEFAULT_CONFIG), sidebarVisible: visible }
+    scheduleConfigSave()
+  })
+
+  ipcMain.handle('config:set-backlinks', (_event, visible: unknown): void => {
+    if (typeof visible !== 'boolean') return
+    currentConfig = { ...(currentConfig ?? DEFAULT_CONFIG), backlinksVisible: visible }
+    scheduleConfigSave()
+  })
+
+  /* -- the vault, and what is read out of the index ------------------------ */
 
   ipcMain.handle('vault:suggested', (): string => suggestedVaultPath())
 
@@ -854,106 +890,42 @@ function registerHandlers(): void {
     return setVaultPath(chosen)
   })
 
-  ipcMain.handle('google:status', async (): Promise<GoogleStatus> => {
-    await rereadGoogleClient()
-    return googleStatus()
+  ipcMain.handle('vault:snapshot', (): VaultSnapshot => vaultSnapshot())
+
+  ipcMain.handle('vault:search', (_event, query: unknown): readonly SearchResult[] => {
+    if (typeof query !== 'string') return []
+    return search(noteIndex, query)
   })
 
-  ipcMain.handle('google:connect', async (): Promise<GoogleStatus> => {
-    await rereadGoogleClient()
-    return connectGoogle()
+  ipcMain.handle('vault:tags', (): readonly TagCount[] => tagIndex(noteIndex))
+
+  ipcMain.handle('vault:tagged', (_event, tag: unknown): readonly VaultNote[] => {
+    if (typeof tag !== 'string') return []
+    return notesWithTag(noteIndex, tag).map((note) => ({
+      path: note.path,
+      relativePath: note.relativePath,
+      title: note.parsed.title,
+    }))
   })
 
-  ipcMain.handle('calendar:today', (): Promise<TodayEvents> => todayEvents())
-
-  ipcMain.handle('mail:waiting', (): Promise<MailInbox> => waitingMail())
-
-  ipcMain.handle('mail:thread', (_event, threadId: unknown): Promise<MailConversation> => {
-    if (typeof threadId !== 'string') {
-      return Promise.resolve({ state: 'error', message: 'No thread was asked for.' })
-    }
-    return readMailThread(threadId)
-  })
-
-  ipcMain.handle('vault:event-notes', (): Readonly<Record<string, string>> =>
-    notesClaiming(noteIndex, 'event'),
+  ipcMain.handle('vault:unwritten', (): readonly string[] =>
+    unresolvedTargets(noteIndex, buildLinkTargets(noteIndex)),
   )
 
-  ipcMain.handle('vault:thread-notes', (): Readonly<Record<string, string>> =>
-    notesClaiming(noteIndex, 'message'),
+  ipcMain.handle('vault:graph', (): VaultGraph =>
+    buildGraph(noteIndex, buildLinkTargets(noteIndex)),
   )
 
-  /**
-   * Nest a note under another, by writing one line of its own frontmatter.
-   *
-   * The app rewriting a note you wrote is the thing rule one guards against,
-   * so note what this is not: it is not a move, not a background action, and
-   * not a whole-file rewrite. It changes one key because you dragged one row
-   * onto another, and the file stays exactly where it was.
-   */
-  ipcMain.handle(
-    'note:set-parent',
-    async (_event, childPath: unknown, parentTitle: unknown): Promise<boolean> => {
-      if (typeof childPath !== 'string') return false
-      if (parentTitle !== null && typeof parentTitle !== 'string') return false
-
-      const vaultPath = currentConfig?.vaultPath
-      if (vaultPath === undefined || vaultPath === null) return false
-      if (!isInsideVault(vaultPath, childPath)) return false
-
-      const text = await readNote(childPath)
-      if (text === null) return false
-
-      const updated = withFrontmatterKey(text, 'parent', parentTitle)
-      if (updated === text) return true
-
-      try {
-        await writeNote(childPath, updated)
-      } catch {
-        return false
-      }
-
-      // We wrote it, so the watcher will ignore its own echo and never index
-      // it. Telling the window is how the tree redraws and how the editor
-      // learns that the note it has open has changed underneath it.
-      const indexed = await indexNote(vaultPath, childPath)
-      if (indexed === null) return false
-      noteIndex.set(childPath, indexed)
-      notifyVaultChanged([childPath], [])
-      return true
-    },
+  // The first thing in the app with an opinion. Counted from the index like
+  // the tally: nothing stored, nothing written, nothing off the machine.
+  ipcMain.handle('vault:flags', (): readonly Flag[] =>
+    flags(noteIndex, buildLinkTargets(noteIndex), isoDate(new Date())),
   )
 
-  ipcMain.handle('note:for-thread', async (_event, value: unknown): Promise<VaultNote | null> => {
-    const wanted = threadFromWindow(value)
-    if (wanted === null) return null
-    return openThreadNote(wanted)
-  })
-
-  ipcMain.handle(
-    'note:for-thread-draft',
-    async (_event, value: unknown, quote: unknown): Promise<VaultNote | null> => {
-      const wanted = threadFromWindow(value)
-      if (wanted === null) return null
-      return openThreadDraft(wanted, typeof quote === 'string' ? quote : '')
-    },
-  )
-
-  /**
-   * The clipboard, which the window cannot reach and main can.
-   *
-   * Fire and forget, like opening a link: the window is telling the operating
-   * system something rather than asking it a question.
-   */
-  ipcMain.on('clipboard:write', (_event, text: unknown) => {
-    if (typeof text === 'string' && text !== '') clipboard.writeText(text)
-  })
-
-  ipcMain.handle('note:for-event', async (_event, value: unknown): Promise<VaultNote | null> => {
-    const wanted = eventFromWindow(value)
-    if (wanted === null) return null
-    return openEventNote(wanted)
-  })
+  // Counted from the index on the spot and never stored. The one caller is the
+  // colophon, which is reached by typing its name into the palette and no
+  // other way. Cheap: the index already holds every note's text.
+  ipcMain.handle('vault:tally', (): VaultTally => tally(noteIndex, buildLinkTargets(noteIndex)))
 
   /**
    * Your own tasks, from your own notes, with no network involved.
@@ -968,13 +940,23 @@ function registerHandlers(): void {
     return recentDailyTasks(noteIndex, isoDate(from), isoDate(now))
   })
 
-  ipcMain.handle('google:disconnect', async (): Promise<GoogleStatus> => {
-    await forgetTokens()
-    googleError = null
-    return googleStatus()
-  })
+  ipcMain.handle('vault:event-notes', (): Readonly<Record<string, string>> =>
+    notesClaiming(noteIndex, 'event'),
+  )
 
-  ipcMain.handle('vault:snapshot', (): VaultSnapshot => vaultSnapshot())
+  ipcMain.handle('vault:thread-notes', (): Readonly<Record<string, string>> =>
+    notesClaiming(noteIndex, 'message'),
+  )
+
+  /* -- one note at a time, every path checked against the vault ------------ */
+
+  ipcMain.handle('note:read', async (_event, notePath: unknown): Promise<string | null> => {
+    if (typeof notePath !== 'string') return null
+    const vaultPath = currentConfig?.vaultPath
+    if (vaultPath === undefined || vaultPath === null) return null
+    if (!isInsideVault(vaultPath, notePath)) return null
+    return readNote(notePath)
+  })
 
   /**
    * When a note was last written, straight off the filesystem.
@@ -993,14 +975,6 @@ function registerHandlers(): void {
     } catch {
       return null
     }
-  })
-
-  ipcMain.handle('note:read', async (_event, notePath: unknown): Promise<string | null> => {
-    if (typeof notePath !== 'string') return null
-    const vaultPath = currentConfig?.vaultPath
-    if (vaultPath === undefined || vaultPath === null) return null
-    if (!isInsideVault(vaultPath, notePath)) return null
-    return readNote(notePath)
   })
 
   ipcMain.handle(
@@ -1023,6 +997,57 @@ function registerHandlers(): void {
         // A disk that is full or a file that has gone read-only is reported
         // back to the window, never thrown across the bridge.
         return false
+      }
+    },
+  )
+
+  ipcMain.handle('note:create', async (_event, title: unknown): Promise<VaultNote | null> => {
+    const vaultPath = currentConfig?.vaultPath
+    if (vaultPath === undefined || vaultPath === null) return null
+
+    // A name only arrives when following a link to a note nobody has written.
+    const wanted = typeof title === 'string' && title.trim() !== '' ? title : undefined
+    const created =
+      wanted === undefined ? await createNote(vaultPath) : await createNote(vaultPath, wanted)
+    if (created === null) return null
+
+    const indexed = await indexNote(vaultPath, created)
+    if (indexed === null) return null
+
+    noteIndex.set(created, indexed)
+    notifyVaultChanged([created], [])
+    return {
+      path: indexed.path,
+      relativePath: indexed.relativePath,
+      title: indexed.parsed.title,
+    }
+  })
+
+  ipcMain.handle(
+    'note:rename',
+    async (_event, notePath: unknown, title: unknown): Promise<VaultNote | null> => {
+      if (typeof notePath !== 'string' || typeof title !== 'string') return null
+      const vaultPath = currentConfig?.vaultPath
+      if (vaultPath === undefined || vaultPath === null) return null
+      if (!isInsideVault(vaultPath, notePath)) return null
+
+      const renamed = await renameNote(vaultPath, notePath, title)
+      if (renamed === null) return null
+
+      noteIndex.delete(notePath)
+      const indexed = await indexNote(vaultPath, renamed)
+      if (indexed === null) return null
+      noteIndex.set(renamed, indexed)
+
+      // Nothing touched and nothing removed: a rename is not an edit and not a
+      // deletion. Sending either would reload the editor the user is typing in,
+      // or clear the selection they just renamed.
+      notifyVaultChanged([], [])
+
+      return {
+        path: indexed.path,
+        relativePath: indexed.relativePath,
+        title: indexed.parsed.title,
       }
     },
   )
@@ -1077,64 +1102,46 @@ function registerHandlers(): void {
     return true
   })
 
-  ipcMain.handle('note:create', async (_event, title: unknown): Promise<VaultNote | null> => {
-    const vaultPath = currentConfig?.vaultPath
-    if (vaultPath === undefined || vaultPath === null) return null
-
-    // A name only arrives when following a link to a note nobody has written.
-    const wanted = typeof title === 'string' && title.trim() !== '' ? title : undefined
-    const created =
-      wanted === undefined ? await createNote(vaultPath) : await createNote(vaultPath, wanted)
-    if (created === null) return null
-
-    const indexed = await indexNote(vaultPath, created)
-    if (indexed === null) return null
-
-    noteIndex.set(created, indexed)
-    notifyVaultChanged([created], [])
-    return {
-      path: indexed.path,
-      relativePath: indexed.relativePath,
-      title: indexed.parsed.title,
-    }
-  })
-
+  /**
+   * Nest a note under another, by writing one line of its own frontmatter.
+   *
+   * The app rewriting a note you wrote is the thing rule one guards against,
+   * so note what this is not: it is not a move, not a background action, and
+   * not a whole-file rewrite. It changes one key because you dragged one row
+   * onto another, and the file stays exactly where it was.
+   */
   ipcMain.handle(
-    'note:rename',
-    async (_event, notePath: unknown, title: unknown): Promise<VaultNote | null> => {
-      if (typeof notePath !== 'string' || typeof title !== 'string') return null
+    'note:set-parent',
+    async (_event, childPath: unknown, parentTitle: unknown): Promise<boolean> => {
+      if (typeof childPath !== 'string') return false
+      if (parentTitle !== null && typeof parentTitle !== 'string') return false
+
       const vaultPath = currentConfig?.vaultPath
-      if (vaultPath === undefined || vaultPath === null) return null
-      if (!isInsideVault(vaultPath, notePath)) return null
+      if (vaultPath === undefined || vaultPath === null) return false
+      if (!isInsideVault(vaultPath, childPath)) return false
 
-      const renamed = await renameNote(vaultPath, notePath, title)
-      if (renamed === null) return null
+      const text = await readNote(childPath)
+      if (text === null) return false
 
-      noteIndex.delete(notePath)
-      const indexed = await indexNote(vaultPath, renamed)
-      if (indexed === null) return null
-      noteIndex.set(renamed, indexed)
+      const updated = withFrontmatterKey(text, 'parent', parentTitle)
+      if (updated === text) return true
 
-      // Nothing touched and nothing removed: a rename is not an edit and not a
-      // deletion. Sending either would reload the editor the user is typing in,
-      // or clear the selection they just renamed.
-      notifyVaultChanged([], [])
-
-      return {
-        path: indexed.path,
-        relativePath: indexed.relativePath,
-        title: indexed.parsed.title,
+      try {
+        await writeNote(childPath, updated)
+      } catch {
+        return false
       }
+
+      // We wrote it, so the watcher will ignore its own echo and never index
+      // it. Telling the window is how the tree redraws and how the editor
+      // learns that the note it has open has changed underneath it.
+      const indexed = await indexNote(vaultPath, childPath)
+      if (indexed === null) return false
+      noteIndex.set(childPath, indexed)
+      notifyVaultChanged([childPath], [])
+      return true
     },
   )
-
-  // Links leave the app entirely. openExternally already refuses anything that
-  // is not http or https, so a note containing file:// or a custom scheme
-  // cannot use a click to reach the rest of the machine.
-  ipcMain.on('link:open', (_event, url: unknown) => {
-    if (typeof url !== 'string') return
-    void openExternally(url)
-  })
 
   ipcMain.handle('note:daily', async (): Promise<VaultNote | null> => {
     const vaultPath = currentConfig?.vaultPath
@@ -1163,41 +1170,6 @@ function registerHandlers(): void {
     return daily
   })
 
-  ipcMain.handle('vault:search', (_event, query: unknown): readonly SearchResult[] => {
-    if (typeof query !== 'string') return []
-    return search(noteIndex, query)
-  })
-
-  ipcMain.handle('vault:graph', (): VaultGraph =>
-    buildGraph(noteIndex, buildLinkTargets(noteIndex)),
-  )
-
-  // Counted from the index on the spot and never stored. The one caller is the
-  // colophon, which is reached by typing its name into the palette and no
-  // other way. Cheap: the index already holds every note's text.
-  ipcMain.handle('vault:tally', (): VaultTally => tally(noteIndex, buildLinkTargets(noteIndex)))
-
-  // The first thing in the app with an opinion. Counted from the index like
-  // the tally: nothing stored, nothing written, nothing off the machine.
-  ipcMain.handle('vault:flags', (): readonly Flag[] =>
-    flags(noteIndex, buildLinkTargets(noteIndex), isoDate(new Date())),
-  )
-
-  ipcMain.handle('vault:tags', (): readonly TagCount[] => tagIndex(noteIndex))
-
-  ipcMain.handle('vault:tagged', (_event, tag: unknown): readonly VaultNote[] => {
-    if (typeof tag !== 'string') return []
-    return notesWithTag(noteIndex, tag).map((note) => ({
-      path: note.path,
-      relativePath: note.relativePath,
-      title: note.parsed.title,
-    }))
-  })
-
-  ipcMain.handle('vault:unwritten', (): readonly string[] =>
-    unresolvedTargets(noteIndex, buildLinkTargets(noteIndex)),
-  )
-
   ipcMain.handle('note:backlinks', (_event, notePath: unknown): readonly VaultNote[] => {
     if (typeof notePath !== 'string') return []
     const targets = buildLinkTargets(noteIndex)
@@ -1208,31 +1180,77 @@ function registerHandlers(): void {
     })
   })
 
-  ipcMain.handle('config:set-backlinks', (_event, visible: unknown): void => {
-    if (typeof visible !== 'boolean') return
-    currentConfig = { ...(currentConfig ?? DEFAULT_CONFIG), backlinksVisible: visible }
-    scheduleConfigSave()
+  ipcMain.handle('note:for-event', async (_event, value: unknown): Promise<VaultNote | null> => {
+    const wanted = eventFromWindow(value)
+    if (wanted === null) return null
+    return openEventNote(wanted)
+  })
+
+  ipcMain.handle('note:for-thread', async (_event, value: unknown): Promise<VaultNote | null> => {
+    const wanted = threadFromWindow(value)
+    if (wanted === null) return null
+    return openThreadNote(wanted)
+  })
+
+  ipcMain.handle(
+    'note:for-thread-draft',
+    async (_event, value: unknown, quote: unknown): Promise<VaultNote | null> => {
+      const wanted = threadFromWindow(value)
+      if (wanted === null) return null
+      return openThreadDraft(wanted, typeof quote === 'string' ? quote : '')
+    },
+  )
+
+  /* -- Google, read-only: the account and what it can read ----------------- */
+
+  ipcMain.handle('google:status', async (): Promise<GoogleStatus> => {
+    await rereadGoogleClient()
+    return googleStatus()
+  })
+
+  ipcMain.handle('google:connect', async (): Promise<GoogleStatus> => {
+    await rereadGoogleClient()
+    return connectGoogle()
+  })
+
+  ipcMain.handle('google:disconnect', async (): Promise<GoogleStatus> => {
+    await forgetTokens()
+    googleError = null
+    return googleStatus()
+  })
+
+  ipcMain.handle('calendar:today', (): Promise<TodayEvents> => todayEvents())
+
+  ipcMain.handle('mail:waiting', (): Promise<MailInbox> => waitingMail())
+
+  ipcMain.handle('mail:thread', (_event, threadId: unknown): Promise<MailConversation> => {
+    if (typeof threadId !== 'string') {
+      return Promise.resolve({ state: 'error', message: 'No thread was asked for.' })
+    }
+    return readMailThread(threadId)
+  })
+
+  /* -- the operating system, which only main can reach --------------------- */
+
+  // Links leave the app entirely. openExternally already refuses anything that
+  // is not http or https, so a note containing file:// or a custom scheme
+  // cannot use a click to reach the rest of the machine.
+  ipcMain.on('link:open', (_event, url: unknown) => {
+    if (typeof url !== 'string') return
+    void openExternally(url)
   })
 
   /**
-   * Everything a settings screen may change, in one channel.
+   * The clipboard, which the window cannot reach and main can.
    *
-   * The window is our own code, but it is still the untrusted side of the
-   * bridge, so anything that arrives here is checked before it is stored.
-   *
-   * The config goes back so the window never has to guess what was accepted:
-   * what it gets is what is now true, including the fields it did not send and
-   * the ones that were refused.
+   * Fire and forget, like opening a link: the window is telling the operating
+   * system something rather than asking it a question.
    */
-  ipcMain.handle('config:save-settings', (_event, patch: unknown): AppConfig => {
-    const before = currentConfig ?? DEFAULT_CONFIG
-    currentConfig = settingsFromWindow(patch, before)
-    if (mainWindow !== null && currentConfig.theme !== before.theme) {
-      applyChrome(mainWindow, currentConfig.theme)
-    }
-    scheduleConfigSave()
-    return currentConfig
+  ipcMain.on('clipboard:write', (_event, text: unknown) => {
+    if (typeof text === 'string' && text !== '') clipboard.writeText(text)
   })
+
+  /* -- the app itself ------------------------------------------------------ */
 
   ipcMain.handle('app:paths', (): AppPaths => ({
     configFile: settingsFile,
@@ -1241,12 +1259,6 @@ function registerHandlers(): void {
     version: app.getVersion(),
     electron: process.versions['electron'] ?? '',
   }))
-
-  ipcMain.handle('config:set-sidebar', (_event, visible: unknown): void => {
-    if (typeof visible !== 'boolean') return
-    currentConfig = { ...(currentConfig ?? DEFAULT_CONFIG), sidebarVisible: visible }
-    scheduleConfigSave()
-  })
 }
 
 async function start(): Promise<void> {
