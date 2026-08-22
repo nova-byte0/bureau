@@ -19,8 +19,19 @@ const bureauTheme = EditorView.theme({
     height: '100%',
     color: 'var(--ink)',
     backgroundColor: 'transparent',
+    /*
+     * A frame around the surface you are writing on, so it reads as a sheet on
+     * the desk rather than as the desk. Held transparent rather than absent, so
+     * that gaining it moves nothing by a pixel.
+     */
+    border: '1px solid transparent',
   },
-  '&.cm-focused': { outline: 'none' },
+  /*
+   * Faint on purpose: the same hairline every other region here is separated
+   * with, and only while the keyboard is in it. A border you notice around the
+   * thing you are reading is a border competing with the writing.
+   */
+  '&.cm-focused': { outline: 'none', borderColor: 'var(--rule)' },
   '.cm-scroller': {
     fontFamily: "ui-serif, Georgia, 'Times New Roman', serif",
     fontSize: '1.02rem',

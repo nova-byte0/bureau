@@ -634,10 +634,15 @@ body {
   min-width: 0;
 }
 
+/*
+ * The gap the writing surface stands in. The left is wide because that is the
+ * margin of the page; the rest is just enough that the frame around the editor
+ * is a frame and not a line drawn on the edge of the window.
+ */
 .editor {
   flex: 1;
   min-width: 0;
-  padding-left: 2rem;
+  padding: 0.4rem 0.9rem 0.4rem 2rem;
 }
 
 .note-view__title {
