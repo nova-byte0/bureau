@@ -46,6 +46,7 @@ import { UnwrittenList } from './UnwrittenList'
 import type { SidebarMode } from './Sidebar'
 import { Sidebar } from './Sidebar'
 import { NoteList } from './NoteList'
+import { noteTree, resolveParents, wouldLoop } from './note-tree'
 import type { SaveState } from './TopBar'
 import { TopBar } from './TopBar'
 import { Backlinks } from './panels/Backlinks'
@@ -85,6 +86,9 @@ export function App(): ReactElement {
   const [notes, setNotes] = useState<readonly VaultNote[]>([])
   // Where every `[[name]]` points, decided by main, which owns the index.
   const [linkTargets, setLinkTargets] = useState<Readonly<Record<string, string>>>({})
+  // What each note says it is nested under, as a name. Resolved to paths in
+  // the window, through the same map a [[link]] uses.
+  const [parents, setParents] = useState<Readonly<Record<string, string>>>({})
   const [selected, setSelected] = useState<VaultNote | null>(null)
   const [text, setText] = useState<string | null>(null)
   const [saveState, setSaveState] = useState<SaveState>('clean')
@@ -816,6 +820,12 @@ export function App(): ReactElement {
       if (cancelled) return
       setNotes(snapshot.notes)
       setLinkTargets(snapshot.linkTargets)
+      // Defended, unlike the two above it, because this field is newer than
+      // the main process a developer may still have running: main does not
+      // hot-reload and the window does, so the window can be a version ahead
+      // of what is answering it. Missing means nothing is nested, which is
+      // true of a vault that has never been asked.
+      setParents(snapshot.parents ?? {})
     }
     void load()
     return () => {
@@ -883,6 +893,7 @@ export function App(): ReactElement {
     return window.bureau.onVaultChanged((change) => {
       setNotes(change.notes)
       setLinkTargets(change.linkTargets)
+      setParents(change.parents ?? {})
       if (selected === null) return
 
       if (change.removed.includes(selected.path)) {
@@ -1039,6 +1050,33 @@ export function App(): ReactElement {
    * ask the app to do. Which settings exist, and in what order, is decided in
    * `settings-rows.ts` — this only supplies the answers.
    */
+  const tree = useMemo(() => noteTree(notes, parents, linkTargets), [notes, parents, linkTargets])
+
+  /** The nesting as paths, for asking whether a drop would make a loop. */
+  const nesting = useMemo(
+    () => resolveParents(notes, parents, linkTargets),
+    [notes, parents, linkTargets],
+  )
+
+  /**
+   * Nest one note under another, or take it back out.
+   *
+   * Anything unwritten goes to disk first. Main rewrites one line of the
+   * child's frontmatter and tells the window, and the window reloads a note it
+   * has open — so an unflushed keystroke would otherwise be a keystroke thrown
+   * away by a drag that had nothing to do with it.
+   */
+  const nestNote = useCallback(
+    (child: VaultNote, parent: VaultNote | null): void => {
+      const run = async (): Promise<void> => {
+        await flush()
+        await window.bureau.setNoteParent(child.path, parent === null ? null : parent.title)
+      }
+      void run()
+    },
+    [flush],
+  )
+
   /** What each command answers to, in words, for anything that names a key. */
   const keyLabels = useMemo(() => hotkeyLabels(commands), [commands])
 
@@ -1195,7 +1233,7 @@ export function App(): ReactElement {
                   </button>
                   <p className="sidebar__heading">#{activeTag}</p>
                   <NoteList
-                    notes={tagged}
+                    rows={tagged.map((note) => ({ note, depth: 0, hasChildren: false }))}
                     selected={selected}
                     onSelect={selectNote}
                     onDelete={deleteNote}
@@ -1210,10 +1248,12 @@ export function App(): ReactElement {
 
             {sidebarMode === 'notes' && (
               <NoteList
-                notes={notes}
+                rows={tree}
                 selected={selected}
                 onSelect={selectNote}
                 onDelete={deleteNote}
+                onNest={nestNote}
+                canNest={(childPath, parentPath) => !wouldLoop(childPath, parentPath, nesting)}
               />
             )}
           </Sidebar>

@@ -212,6 +212,13 @@ export interface VaultSnapshot {
    * a round trip, and without a second implementation drifting from the first.
    */
   readonly linkTargets: Readonly<Record<string, string>>
+  /**
+   * What each note says it is nested under, by path, as a name rather than a
+   * path — resolved through `linkTargets`, exactly as a `[[link]]` is. Nesting
+   * is a claim a note makes about itself, so it lives in the note and nothing
+   * on disk moves when you change it.
+   */
+  readonly parents: Readonly<Record<string, string>>
 }
 
 /** What the main process reports when the vault changed underneath us. */
@@ -484,6 +491,11 @@ export interface BureauApi {
    */
   readonly renameNote: (path: string, title: string) => Promise<VaultNote | null>
   /** Today's note, made from the vault's template the first time each day. */
+  /**
+   * Nest a note under another, or take it back out with null. Writes one line
+   * of the child's own frontmatter and moves no files.
+   */
+  readonly setNoteParent: (childPath: string, parentTitle: string | null) => Promise<boolean>
   readonly openDailyNote: () => Promise<VaultNote | null>
   /** Whether a Google account is connected, and which one. */
   readonly getGoogleStatus: () => Promise<GoogleStatus>

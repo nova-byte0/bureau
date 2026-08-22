@@ -47,6 +47,7 @@ import {
 import { backlinksTo, buildGraph, buildLinkTargets, unresolvedTargets } from './links'
 import {
   DAILY_TASK_DAYS,
+  noteParents,
   notesClaiming,
   notesWithTag,
   recentDailyTasks,
@@ -62,6 +63,7 @@ import {
   eventNoteText,
   replySection,
   threadNoteText,
+  withFrontmatterKey,
   withReplySection,
   isoDate,
   createNote,
@@ -314,7 +316,11 @@ const FLUSH_TIMEOUT_MS = 2000
  * to the wrong note.
  */
 function vaultSnapshot(): VaultSnapshot {
-  return { notes: indexToVaultNotes(noteIndex), linkTargets: buildLinkTargets(noteIndex) }
+  return {
+    notes: indexToVaultNotes(noteIndex),
+    linkTargets: buildLinkTargets(noteIndex),
+    parents: noteParents(noteIndex),
+  }
 }
 
 function notifyVaultChanged(touched: readonly string[], removed: readonly string[]): void {
@@ -878,6 +884,47 @@ function registerHandlers(): void {
 
   ipcMain.handle('vault:thread-notes', (): Readonly<Record<string, string>> =>
     notesClaiming(noteIndex, 'message'),
+  )
+
+  /**
+   * Nest a note under another, by writing one line of its own frontmatter.
+   *
+   * The app rewriting a note you wrote is the thing rule one guards against,
+   * so note what this is not: it is not a move, not a background action, and
+   * not a whole-file rewrite. It changes one key because you dragged one row
+   * onto another, and the file stays exactly where it was.
+   */
+  ipcMain.handle(
+    'note:set-parent',
+    async (_event, childPath: unknown, parentTitle: unknown): Promise<boolean> => {
+      if (typeof childPath !== 'string') return false
+      if (parentTitle !== null && typeof parentTitle !== 'string') return false
+
+      const vaultPath = currentConfig?.vaultPath
+      if (vaultPath === undefined || vaultPath === null) return false
+      if (!isInsideVault(vaultPath, childPath)) return false
+
+      const text = await readNote(childPath)
+      if (text === null) return false
+
+      const updated = withFrontmatterKey(text, 'parent', parentTitle)
+      if (updated === text) return true
+
+      try {
+        await writeNote(childPath, updated)
+      } catch {
+        return false
+      }
+
+      // We wrote it, so the watcher will ignore its own echo and never index
+      // it. Telling the window is how the tree redraws and how the editor
+      // learns that the note it has open has changed underneath it.
+      const indexed = await indexNote(vaultPath, childPath)
+      if (indexed === null) return false
+      noteIndex.set(childPath, indexed)
+      notifyVaultChanged([childPath], [])
+      return true
+    },
   )
 
   ipcMain.handle('note:for-thread', async (_event, value: unknown): Promise<VaultNote | null> => {

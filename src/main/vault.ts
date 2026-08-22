@@ -599,3 +599,64 @@ export function withReplySection(text: string, section: string): string {
   const body = text.replace(/\s+$/, '')
   return `${body}\n\n${section}`
 }
+
+/**
+ * Set or remove one key in a note's frontmatter, leaving the rest alone.
+ *
+ * This is the app rewriting a file you wrote, which is the thing rule one says
+ * must never happen quietly. It is not quiet: it happens because you dragged
+ * one note onto another, and it changes one line.
+ *
+ * Line-based rather than parse-and-re-emit, deliberately. Running the YAML
+ * through a parser and printing it back would reformat everything you had
+ * typed there — quoting, key order, comments, blank lines — as the price of
+ * changing one value, and a note that comes back looking different after an
+ * unrelated edit is a note you stop trusting.
+ *
+ * A note with no frontmatter gains a block; the last key removed takes the
+ * block with it, rather than leaving `---` `---` at the top of the file.
+ */
+export function withFrontmatterKey(text: string, key: string, value: string | null): string {
+  const newline = text.includes('\r\n') ? '\r\n' : '\n'
+  const lines = text.split(/\r?\n/)
+  const line = value === null ? null : `${key}: ${yamlQuoted(value)}`
+
+  const closing = frontmatterEnd(lines)
+  if (closing === null) {
+    if (line === null) return text
+    // No block yet, so one is written above whatever the note already says.
+    return ['---', line, '---', '', ...lines].join(newline)
+  }
+
+  const kept: string[] = []
+  for (let at = 1; at < closing; at += 1) {
+    const existing = lines[at] ?? ''
+    if (!startsKey(existing, key)) kept.push(existing)
+  }
+  if (line !== null) kept.push(line)
+
+  const body = lines.slice(closing + 1)
+  if (kept.length === 0) {
+    // Nothing left to say. An empty block is noise at the top of every note
+    // that ever had a parent and does not any more.
+    while (body[0] === '') body.shift()
+    return body.join(newline)
+  }
+  return ['---', ...kept, '---', ...body].join(newline)
+}
+
+/** The line the frontmatter block closes on, or null when there is no block. */
+function frontmatterEnd(lines: readonly string[]): number | null {
+  if (lines[0]?.trim() !== '---') return null
+  for (let at = 1; at < lines.length; at += 1) {
+    const line = lines[at]?.trim()
+    if (line === '---' || line === '...') return at
+  }
+  return null
+}
+
+/** Is this line the key we are replacing, rather than one that merely starts like it? */
+function startsKey(line: string, key: string): boolean {
+  const colon = line.indexOf(':')
+  return colon !== -1 && line.slice(0, colon).trim() === key
+}

@@ -87,6 +87,9 @@ const bureau: BureauApi = {
   renameNote: (path: string, title: string): Promise<VaultNote | null> =>
     ipcRenderer.invoke('note:rename', path, title) as Promise<VaultNote | null>,
 
+  setNoteParent: (childPath: string, parentTitle: string | null): Promise<boolean> =>
+    ipcRenderer.invoke('note:set-parent', childPath, parentTitle) as Promise<boolean>,
+
   openDailyNote: (): Promise<VaultNote | null> =>
     ipcRenderer.invoke('note:daily') as Promise<VaultNote | null>,
 

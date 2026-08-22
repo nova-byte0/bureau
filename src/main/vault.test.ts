@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { FSWatcher } from 'chokidar'
 import { stat } from 'node:fs/promises'
 import { draftIn } from '../shared/types'
+import { parseNote } from './parse'
 import {
   DAILY_TEMPLATE,
   buildIndex,
@@ -13,6 +14,7 @@ import {
   eventNoteText,
   replySection,
   threadNoteText,
+  withFrontmatterKey,
   withReplySection,
   yamlQuoted,
   fillTemplate,
@@ -947,5 +949,97 @@ describe('withReplySection', () => {
     expect(withReplySection('# A thread\n\nSome notes.', section)).toContain(
       'Some notes.\n\n## Reply',
     )
+  })
+})
+
+describe('withFrontmatterKey', () => {
+  const NL = String.fromCharCode(10)
+  const lines = (...rows: string[]): string => rows.join(NL)
+
+  it('writes a block onto a note that has none, above what it already says', () => {
+    const note = lines('# A note', '', 'Some writing.')
+    expect(withFrontmatterKey(note, 'parent', 'Trip planning')).toBe(
+      lines('---', "parent: 'Trip planning'", '---', '', '# A note', '', 'Some writing.'),
+    )
+  })
+
+  it('adds a key to a block that is already there', () => {
+    const note = lines('---', "message: 'gmail:abc'", '---', '', '# A note')
+    expect(withFrontmatterKey(note, 'parent', 'Trip planning')).toBe(
+      lines('---', "message: 'gmail:abc'", "parent: 'Trip planning'", '---', '', '# A note'),
+    )
+  })
+
+  it('replaces a key rather than writing it twice', () => {
+    const note = lines('---', "parent: 'Old'", '---', '', 'text')
+    const once = withFrontmatterKey(note, 'parent', 'New')
+    expect(once).toContain("parent: 'New'")
+    expect(once).not.toContain("'Old'")
+    expect(once.split('parent:')).toHaveLength(2)
+  })
+
+  it('leaves every other key exactly as it was typed', () => {
+    const note = lines(
+      '---',
+      "message: 'gmail:abc'",
+      '# a comment somebody wrote',
+      'date:    2026-08-21',
+      '---',
+      'text',
+    )
+    const updated = withFrontmatterKey(note, 'parent', 'Trip planning')
+    expect(updated).toContain('# a comment somebody wrote')
+    expect(updated).toContain('date:    2026-08-21')
+    expect(updated).toContain("message: 'gmail:abc'")
+  })
+
+  it('takes a key back out again', () => {
+    const note = lines('---', "message: 'gmail:abc'", "parent: 'Trip'", '---', '', 'text')
+    const updated = withFrontmatterKey(note, 'parent', null)
+    expect(updated).not.toContain('parent:')
+    expect(updated).toContain("message: 'gmail:abc'")
+  })
+
+  it('takes the whole block with the last key rather than leaving an empty one', () => {
+    const note = lines('---', "parent: 'Trip'", '---', '', '# A note', '', 'text')
+    expect(withFrontmatterKey(note, 'parent', null)).toBe(lines('# A note', '', 'text'))
+  })
+
+  it('changes nothing when asked to remove a key that was never there', () => {
+    const note = lines('# A note', '', 'text')
+    expect(withFrontmatterKey(note, 'parent', null)).toBe(note)
+  })
+
+  it('is not fooled by a key that merely starts the same way', () => {
+    const note = lines('---', "parentage: 'kept'", '---', 'text')
+    const updated = withFrontmatterKey(note, 'parent', 'Trip')
+    expect(updated).toContain("parentage: 'kept'")
+    expect(updated).toContain("parent: 'Trip'")
+  })
+
+  it('survives an apostrophe in the name it is writing', () => {
+    const note = lines('# A note')
+    expect(withFrontmatterKey(note, 'parent', "Tom's plans")).toContain("parent: 'Tom''s plans'")
+  })
+
+  it('reads what it wrote', () => {
+    const note = lines('# A note', '', 'text')
+    const nested = withFrontmatterKey(note, 'parent', 'Trip planning')
+    expect(parseNote(nested, 'Untitled').frontmatter?.['parent']).toBe('Trip planning')
+  })
+
+  it('reads what it wrote alongside a key that was already there', () => {
+    const note = lines('---', "message: 'gmail:abc'", '---', '', '# A note')
+    const parsed = parseNote(withFrontmatterKey(note, 'parent', 'Trip planning'), 'Untitled')
+    expect(parsed.frontmatter?.['parent']).toBe('Trip planning')
+    expect(parsed.frontmatter?.['message']).toBe('gmail:abc')
+  })
+
+  it('does not turn an opening rule that is not frontmatter into one', () => {
+    // A horizontal rule at the top of a note, never closed. Parsing agrees it
+    // is not frontmatter, so writing must not pretend it is.
+    const note = lines('---', '', 'Just a rule and some text.')
+    const updated = withFrontmatterKey(note, 'parent', 'Trip')
+    expect(parseNote(updated, 'Untitled').frontmatter?.['parent']).toBe('Trip')
   })
 })

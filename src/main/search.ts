@@ -248,3 +248,30 @@ export function notesClaiming(
 
   return claimed
 }
+
+/**
+ * What each note says it belongs under, by path.
+ *
+ * Not `notesClaiming`: that answers "which note claims this thing", where the
+ * thing is claimed once. Any number of notes can name the same parent, and the
+ * question here is the other way round — for each note, what did it name. Same
+ * frontmatter, opposite direction, so it is a different function rather than a
+ * clever argument to that one.
+ *
+ * The value is a name, not a path, and is resolved the way a `[[wikilink]]` is
+ * resolved. Nothing is validated here: a parent that does not exist is a fact
+ * about the vault, and the window is where it becomes a note with no parent.
+ */
+export function noteParents(
+  notes: ReadonlyMap<string, IndexedNote>,
+): Readonly<Record<string, string>> {
+  const named: Record<string, string> = {}
+
+  for (const note of notes.values()) {
+    const parent: unknown = note.parsed.frontmatter?.['parent']
+    if (typeof parent !== 'string' || parent.trim() === '') continue
+    named[note.path] = parent.trim()
+  }
+
+  return named
+}

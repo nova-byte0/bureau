@@ -1732,3 +1732,25 @@ body {
   color: var(--alarm);
   font-size: 0.75rem;
 }
+
+/* ---- nesting ------------------------------------------------------------- */
+
+/*
+ * The row you are about to drop onto, lit on its own spine.
+ *
+ * Crimson, because for that moment it is the live one — the same thing the
+ * open note and the meeting happening now are saying.
+ */
+.note-row--over {
+  box-shadow: inset 3px 0 0 var(--active);
+}
+
+/* A note with notes under it. Small, quiet, and only a fact. */
+.note__has-children {
+  display: inline-block;
+  width: 0.7rem;
+  margin-left: -0.7rem;
+  color: var(--ink-quiet);
+  font-size: 0.65rem;
+  vertical-align: middle;
+}
