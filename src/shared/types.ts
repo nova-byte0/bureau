@@ -199,6 +199,25 @@ export interface VaultGraph {
   readonly edges: readonly { readonly from: string; readonly to: string }[]
 }
 
+/**
+ * What the vault adds up to, counted rather than recorded.
+ *
+ * Every one of these is derived from the index the app already holds, so
+ * nothing is stored, nothing is written, and a number that looks wrong is a
+ * counting bug rather than a stale field. Asked for in one place only.
+ */
+export interface VaultTally {
+  readonly notes: number
+  readonly words: number
+  /** Links that resolve to a note that exists. Unwritten ones are counted apart. */
+  readonly links: number
+  /** Names linked to but never written: notes you meant to write. */
+  readonly unwritten: number
+  readonly tags: number
+  readonly tasksDone: number
+  readonly tasksOpen: number
+}
+
 /** Everything the window needs to draw the vault. */
 export interface VaultSnapshot {
   /** The whole list, already sorted. Simpler than patching it in the window. */
@@ -464,6 +483,8 @@ export interface BureauApi {
   readonly getUnwritten: () => Promise<readonly string[]>
   /** Notes as nodes, resolved links as edges. */
   readonly getGraph: () => Promise<VaultGraph>
+  /** What the vault adds up to. Counted from the index on the spot. */
+  readonly getTally: () => Promise<VaultTally>
   /** Null when the note cannot be read, or is not inside the vault. */
   readonly readNote: (path: string) => Promise<string | null>
   /**

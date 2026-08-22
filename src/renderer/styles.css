@@ -1754,3 +1754,213 @@ body {
   font-size: 0.65rem;
   vertical-align: middle;
 }
+
+/*
+ * The drawer at the back of the bureau.
+ *
+ * Reached by typing a word into the palette and no other way. It is the one
+ * screen in the app you have to already know about, and the only place where
+ * being hard to find is the point rather than a fault.
+ *
+ * It is made of the same furniture as everything else: the palette's own
+ * roles, hairlines rather than boxes, and square corners. A screen nobody can
+ * find is still Bureau.
+ */
+.colophon {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2rem;
+  padding: 2.5rem 2rem;
+}
+
+/*
+ * A book, open on the desk.
+ *
+ * Two pages and the gutter between them, which is the only place in Bureau
+ * where a gradient does structural work — a fold is a thing light falls into,
+ * and a hairline cannot say that. Everything else obeys the house: square
+ * corners, the palette's own roles, a card standing lighter than its ground.
+ *
+ * The quote sits on the left page and its attribution on the right, the way a
+ * frontispiece is set. A nearly empty recto is not a layout that went wrong;
+ * it is what the facing page of an epigraph looks like.
+ */
+.epigraph {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: min(44rem, 100%);
+  margin: 0;
+  border: 1px solid var(--rule);
+  background-color: var(--card);
+  /* The fold, and the shadow either side of it. */
+  background-image: linear-gradient(
+    to right,
+    transparent 42%,
+    rgba(var(--shade), 0.22) 49.4%,
+    rgba(var(--shade), 0.42) 50%,
+    rgba(var(--shade), 0.22) 50.6%,
+    transparent 58%
+  );
+  box-shadow: var(--shadow-lifted);
+}
+
+/*
+ * The block of pages underneath, seen edge on. Two hairlines inside each outer
+ * edge, which is all a page stack is from directly above.
+ */
+.epigraph::before,
+.epigraph::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-left: 1px solid var(--rule);
+  border-right: 1px solid var(--rule);
+  pointer-events: none;
+}
+
+.epigraph::before {
+  left: -4px;
+}
+
+.epigraph::after {
+  right: -4px;
+}
+
+.epigraph__page {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 15rem;
+  padding: 2.5rem 2rem;
+  text-align: center;
+}
+
+/* The page the eye lands on. Wider gutter margin, as a left-hand page has. */
+.epigraph__page--verso {
+  padding-right: 2.75rem;
+}
+
+.epigraph__page--recto {
+  padding-left: 2.75rem;
+  color: var(--ink-quiet);
+}
+
+/*
+ * A rule, a diamond, a rule. The diamond is a square turned forty-five
+ * degrees, so rule 2 survives the pedantry intact.
+ */
+.epigraph__ornament {
+  position: relative;
+  display: block;
+  width: 5rem;
+  height: 7px;
+  margin: 0 auto 1.5rem;
+  background:
+    linear-gradient(var(--rule), var(--rule)) left center / calc(50% - 10px) 1px no-repeat,
+    linear-gradient(var(--rule), var(--rule)) right center / calc(50% - 10px) 1px no-repeat;
+}
+
+.epigraph__ornament::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+/*
+ * A script face, and then everything possible done to keep it readable: large,
+ * loosely led, and never more than about five words to a line. Segoe Script
+ * ships with Windows; the fallbacks descend politely to whatever a machine
+ * without it calls handwriting.
+ */
+.epigraph__quote {
+  margin: 0;
+  font-family: 'Segoe Script', 'Bradley Hand', 'Brush Script MT', cursive;
+  font-size: 1.25rem;
+  line-height: 1.85;
+  color: var(--ink-bright);
+  text-wrap: balance;
+}
+
+.epigraph__quote::before {
+  content: '“';
+}
+
+.epigraph__quote::after {
+  content: '”';
+}
+
+/* Who said it, in the voice of a stage direction, because it is one. */
+.epigraph__said {
+  display: block;
+  font-size: 0.8125rem;
+  font-style: italic;
+}
+
+/* Where it is written down, set like the foot of a title page. */
+.epigraph__where {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.colophon__mark {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--ink-quiet);
+  font-size: 0.8125rem;
+}
+
+.colophon__icon {
+  width: 22px;
+  height: 22px;
+  opacity: 0.75;
+}
+
+.colophon__line {
+  margin: 0;
+}
+
+.colophon__figures {
+  /* Seven figures. Sized so they fall four and three rather than three, three
+     and a lone one at the end of the row. */
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, max-content));
+  justify-content: center;
+  gap: 1.1rem 2.25rem;
+  max-width: 42rem;
+  margin: 0;
+}
+
+.colophon__figure {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.colophon__value {
+  color: var(--ink-bright);
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.colophon__label {
+  margin: 0;
+  color: var(--ink-quiet);
+  font-size: 0.75rem;
+}

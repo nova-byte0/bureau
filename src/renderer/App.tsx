@@ -10,6 +10,7 @@ import type {
   TodayEvents,
   TodayTask,
   VaultGraph,
+  VaultTally,
   VaultNote,
 } from '../shared/types'
 import type { Command, OverlayItem } from './commands'
@@ -50,6 +51,7 @@ import { noteTree, resolveParents, wouldLoop } from './note-tree'
 import type { SaveState } from './TopBar'
 import { TopBar } from './TopBar'
 import { Backlinks } from './panels/Backlinks'
+import { Colophon } from './Colophon'
 import { Overlay } from './overlays/Overlay'
 
 type OpenOverlay = 'palette' | 'switcher' | 'search' | null
@@ -116,6 +118,11 @@ export function App(): ReactElement {
   // The main area normally holds the editor. The graph is the one thing so
   // far that takes it over rather than sitting beside it.
   const [showGraph, setShowGraph] = useState(false)
+  // The drawer at the back. Reached by typing its name into the palette and
+  // no other way, so nothing in the chrome ever mentions it. The tally is null
+  // until it has been asked for, and stays null if main is too old to answer.
+  const [showColophon, setShowColophon] = useState(false)
+  const [tally, setTally] = useState<VaultTally | null>(null)
   // Whether a calendar can be read, and whose. Asked for once on startup and
   // then only after something we did could have changed it.
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus>({ state: 'disconnected' })
@@ -452,6 +459,7 @@ export function App(): ReactElement {
    */
   const toggleTodayView = useCallback((): void => {
     setShowSettings(false)
+    setShowColophon(false)
     closeThread()
     if (showToday) {
       setShowToday(false)
@@ -465,6 +473,7 @@ export function App(): ReactElement {
 
   const toggleGraphView = useCallback((): void => {
     setShowSettings(false)
+    setShowColophon(false)
     closeThread()
     if (showGraph) {
       setShowGraph(false)
@@ -526,6 +535,7 @@ export function App(): ReactElement {
 
   const toggleMailView = useCallback((): void => {
     setShowSettings(false)
+    setShowColophon(false)
     closeThread()
     if (showMail) {
       setShowMail(false)
@@ -551,10 +561,38 @@ export function App(): ReactElement {
       setShowToday(false)
       setShowGraph(false)
       setShowMail(false)
+      setShowColophon(false)
       void window.bureau.getPaths().then(setPaths)
       return true
     })
   }, [])
+
+  /**
+   * Open the drawer.
+   *
+   * The tally is fetched from the click rather than from an effect watching a
+   * flag, the same as Today and Mail — oxlint refuses setState called
+   * synchronously inside an effect, and the reason is sound.
+   *
+   * The catch is not defensive habit. This channel is newer than the app, so a
+   * hot-reloaded window can be a build ahead of the main process answering it,
+   * and an unknown channel rejects. Landing on null shows the colophon without
+   * its figures, which is the right amount of broken.
+   */
+  const openColophon = useCallback((): void => {
+    setShowSettings(false)
+    setShowToday(false)
+    setShowMail(false)
+    setShowGraph(false)
+    closeThread()
+    setShowColophon(true)
+    void window.bureau
+      .getTally()
+      .then(setTally)
+      .catch(() => {
+        setTally(null)
+      })
+  }, [closeThread])
 
   const google = useMemo(
     () => describeGoogleAccount(googleStatus, connecting),
@@ -656,6 +694,17 @@ export function App(): ReactElement {
         label: 'Graph of the vault',
         hotkey: { key: 'g', ctrl: true },
         run: toggleGraphView,
+      },
+      {
+        /*
+         * Not in the list. Type its name in full and it appears; see
+         * `revealed` in commands.ts, which explains why the match is exact and
+         * why this is the one place the app hides something on purpose.
+         */
+        id: 'colophon.open',
+        label: 'Kismet',
+        hidden: true,
+        run: openColophon,
       },
       {
         id: 'search.open',
@@ -763,6 +812,7 @@ export function App(): ReactElement {
       toggleTodayView,
       toggleGraphView,
       toggleMailView,
+      openColophon,
       toggleSidebar,
       toggleBacklinks,
       format,
@@ -1292,7 +1342,14 @@ export function App(): ReactElement {
 
           <div className="content__row">
             <section className="main">
-              {showSettings ? (
+              {showColophon ? (
+                <Colophon
+                  tally={tally}
+                  onClose={() => {
+                    setShowColophon(false)
+                  }}
+                />
+              ) : showSettings ? (
                 <Settings
                   groups={settings}
                   recording={recordingKey}

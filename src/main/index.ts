@@ -30,6 +30,7 @@ import type {
   VaultGraph,
   VaultNote,
   VaultSnapshot,
+  VaultTally,
 } from '../shared/types'
 import type { GoogleTokens } from './google'
 import { fetchThread, fetchWaiting } from './gmail'
@@ -45,6 +46,7 @@ import {
   serializeTokens,
 } from './google'
 import { backlinksTo, buildGraph, buildLinkTargets, unresolvedTargets } from './links'
+import { tally } from './tally'
 import {
   DAILY_TASK_DAYS,
   noteParents,
@@ -1167,6 +1169,11 @@ function registerHandlers(): void {
   ipcMain.handle('vault:graph', (): VaultGraph =>
     buildGraph(noteIndex, buildLinkTargets(noteIndex)),
   )
+
+  // Counted from the index on the spot and never stored. The one caller is the
+  // colophon, which is reached by typing its name into the palette and no
+  // other way. Cheap: the index already holds every note's text.
+  ipcMain.handle('vault:tally', (): VaultTally => tally(noteIndex, buildLinkTargets(noteIndex)))
 
   ipcMain.handle('vault:tags', (): readonly TagCount[] => tagIndex(noteIndex))
 

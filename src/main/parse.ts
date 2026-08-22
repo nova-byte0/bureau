@@ -107,6 +107,16 @@ function readLink(inner: string, line: number): WikiLink | null {
   }
 }
 
+/**
+ * The line the note itself starts on: 0, or just past a closed frontmatter block.
+ *
+ * Exported so that counting the words in a note does not need a second opinion
+ * about where the frontmatter ends. There is one rule for that and it is above.
+ */
+export function bodyStartOf(text: string): number {
+  return readFrontmatter(text.split(/\r?\n/)).bodyStart
+}
+
 export function parseNote(text: string, fallbackTitle: string): ParsedNote {
   const lines = text.split(/\r?\n/)
   const { data: frontmatter, bodyStart } = readFrontmatter(lines)
