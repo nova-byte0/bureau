@@ -664,3 +664,126 @@ function startsKey(line: string, key: string): boolean {
   const colon = line.indexOf(':')
   return colon !== -1 && line.slice(0, colon).trim() === key
 }
+
+/* -- attachments ----------------------------------------------------------- */
+
+/**
+ * The folder a file attached today goes in.
+ *
+ * By year, which is the one piece of filing this app does on your behalf and
+ * is here for a reason: a single flat folder of screenshots is unusable after
+ * a couple of years, and anything finer would be a decision about how you work
+ * rather than about how many files fit in a directory.
+ *
+ * Never nested under the note that used it. A note is a thing you might move,
+ * and moving it should not silently take somebody else's picture with it.
+ */
+export function attachmentFolder(when: Date): string {
+  return `attachments/${String(when.getFullYear()).padStart(4, '0')}`
+}
+
+/**
+ * Characters Windows will not have in a filename, and the control range.
+ *
+ * Spaces and dashes are deliberately kept: both are ordinary in a name a
+ * person chose, and stripping them would quietly rename the file you dropped.
+ * The control range is written as escapes rather than as itself — a literal
+ * NUL in a source file is what made links.ts read as binary once already.
+ */
+const FORBIDDEN = /[<>:"/\\|?*]/g
+
+/**
+ * A filename the filesystem will actually take.
+ *
+ * Everything before the last slash is dropped, so a name that arrives claiming
+ * to be `../../notes.md` becomes `notes.md` and cannot reach out of the folder
+ * it is being written into. That is belt and braces — main checks the finished
+ * path against the vault as well — but the check that costs nothing is the one
+ * worth having twice.
+ *
+ * Windows also refuses a name ending in a dot or a space, and gets confused by
+ * the reserved device names, so both are dealt with here rather than left to
+ * fail as a write error somebody has to diagnose.
+ */
+export function safeFileName(offered: string): string {
+  const base = offered.split(/[/\\]/).pop() ?? ''
+  // Control characters are dropped by their code rather than by a character
+  // class: a regex containing the control range is one nobody can read, and
+  // writing that range as itself is what made a source file binary once.
+  let printable = ''
+  for (const character of base) {
+    if (character.charCodeAt(0) >= 32) printable += character
+  }
+  const cleaned = printable
+    .replace(FORBIDDEN, '')
+    .replace(/\s+/g, ' ')
+    .replace(/[. ]+$/, '')
+    .trim()
+  if (cleaned === '') return ''
+  const stem = cleaned.replace(/\.[^.]*$/, '')
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(stem)) return `_${cleaned}`
+  return cleaned.length > 120 ? cleaned.slice(0, 120) : cleaned
+}
+
+/** `.png` for `screenshot.png`, empty when there is nothing after a dot. */
+function extensionOf(name: string): string {
+  const at = name.lastIndexOf('.')
+  return at <= 0 ? '' : name.slice(at).toLowerCase()
+}
+
+/**
+ * What to call the file, given whatever the clipboard or the drop offered.
+ *
+ * A dropped file keeps its own name: you chose it, and finding it again by
+ * that name is the whole point. A pasted screenshot has no name — Chromium
+ * calls every one of them `image.png` — so it is named after the moment
+ * instead, which is at least true and at least sorts.
+ */
+export function attachmentName(offered: string, when: Date): string {
+  const safe = safeFileName(offered)
+  const stem = safe.replace(/\.[^.]*$/, '')
+  if (safe !== '' && stem !== '' && stem.toLowerCase() !== 'image') return safe
+
+  const pad = (value: number): string => String(value).padStart(2, '0')
+  const stamp = `${isoDate(when)} ${pad(when.getHours())}${pad(when.getMinutes())}${pad(when.getSeconds())}`
+  return `${stamp}${extensionOf(safe) === '' ? '.png' : extensionOf(safe)}`
+}
+
+/**
+ * How a note refers to a file beside it, from where the note actually is.
+ *
+ * A daily note lives in `daily/`, so the link out of it needs a `..` in front.
+ * Written relative to the note rather than to the vault root because markdown
+ * is resolved relative to the file it is in — by this editor, and by every
+ * other one, which is what keeps the vault worth having outside this app.
+ */
+export function attachmentLink(noteRelativePath: string, attachmentRelativePath: string): string {
+  const from = noteRelativePath.split('/').slice(0, -1)
+  const to = attachmentRelativePath.split('/')
+
+  let shared = 0
+  while (shared < from.length && shared < to.length - 1 && from[shared] === to[shared]) shared += 1
+
+  const up = Array.from({ length: from.length - shared }, () => '..')
+  return [...up, ...to.slice(shared)].join('/')
+}
+
+/** Which files draw themselves in a note, and which are only ever a link. */
+const DRAWN = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.bmp', '.svg'])
+
+export function drawsInline(name: string): boolean {
+  return DRAWN.has(extensionOf(name))
+}
+
+/**
+ * The markdown for an attachment: a picture shows itself, anything else is a
+ * link with its own name on it.
+ *
+ * Spaces are the reason for the angle brackets. `![](2026-08-23 004512.png)`
+ * is not a link at all in CommonMark, and a screenshot named after the moment
+ * has a space in it every time.
+ */
+export function attachmentMarkdown(name: string, href: string): string {
+  const target = href.includes(' ') ? `<${href}>` : href
+  return `${drawsInline(name) ? '!' : ''}[${name}](${target})`
+}

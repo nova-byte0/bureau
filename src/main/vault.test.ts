@@ -8,6 +8,12 @@ import { draftIn } from '../shared/types'
 import { parseNote } from './parse'
 import {
   DAILY_TEMPLATE,
+  attachmentFolder,
+  attachmentLink,
+  attachmentMarkdown,
+  attachmentName,
+  drawsInline,
+  safeFileName,
   buildIndex,
   createNote,
   attachedNoteBaseName,
@@ -1021,5 +1027,108 @@ describe('withFrontmatterKey', () => {
     const note = lines('---', '', 'Just a rule and some text.')
     const updated = withFrontmatterKey(note, 'parent', 'Trip')
     expect(parseNote(updated, 'Untitled').frontmatter?.['parent']).toBe('Trip')
+  })
+})
+
+/**
+ * Attachments: the pure half. Nothing here writes a file — where a dropped
+ * image goes, what it ends up called, and how a note refers to it afterwards.
+ */
+describe('where an attachment goes', () => {
+  it('is filed by the year it arrived in', () => {
+    expect(attachmentFolder(new Date(2026, 7, 23))).toBe('attachments/2026')
+    expect(attachmentFolder(new Date(2031, 0, 1))).toBe('attachments/2031')
+  })
+})
+
+describe('what an attachment is called', () => {
+  const when = new Date(2026, 7, 23, 0, 45, 12)
+
+  it('keeps the name of a file you chose', () => {
+    expect(attachmentName('holiday photo.png', when)).toBe('holiday photo.png')
+  })
+
+  it('keeps spaces and dashes, which are ordinary in a filename', () => {
+    expect(attachmentName('a-b c.png', when)).toBe('a-b c.png')
+  })
+
+  it('names a pasted screenshot after the moment instead', () => {
+    // Chromium calls every pasted image image.png, so keeping that name would
+    // make every screenshot collide with every other one.
+    expect(attachmentName('image.png', when)).toBe('2026-08-23 004512.png')
+    expect(attachmentName('', when)).toBe('2026-08-23 004512.png')
+  })
+
+  it('keeps the kind of file a paste actually was', () => {
+    expect(attachmentName('image.webp', when)).toBe('2026-08-23 004512.webp')
+  })
+
+  it('cannot be talked into leaving its folder', () => {
+    expect(safeFileName('../../notes.md')).toBe('notes.md')
+    expect(safeFileName('C:\\Windows\\System32\\drivers\\etc\\hosts')).toBe('hosts')
+  })
+
+  it('drops the characters Windows refuses', () => {
+    expect(safeFileName('bad<>name?.png')).toBe('badname.png')
+  })
+
+  it('refuses to hand Windows a reserved device name', () => {
+    expect(safeFileName('con.png')).toBe('_con.png')
+    expect(safeFileName('LPT1.txt')).toBe('_LPT1.txt')
+  })
+
+  it('is empty when there was nothing usable in it', () => {
+    expect(safeFileName('???')).toBe('')
+  })
+})
+
+describe('how a note refers to an attachment', () => {
+  it('is a plain path from a note at the top of the vault', () => {
+    expect(attachmentLink('Ideas.md', 'attachments/2026/a.png')).toBe('attachments/2026/a.png')
+  })
+
+  it('climbs out of the folder the note is in', () => {
+    // A daily note lives in daily/, and markdown resolves relative to the file.
+    expect(attachmentLink('daily/2026-08-23.md', 'attachments/2026/a.png')).toBe(
+      '../attachments/2026/a.png',
+    )
+  })
+
+  it('climbs as far as it has to', () => {
+    expect(attachmentLink('a/b/c/note.md', 'attachments/2026/a.png')).toBe(
+      '../../../attachments/2026/a.png',
+    )
+  })
+
+  it('stays inside a shared folder rather than going up and back down', () => {
+    expect(attachmentLink('attachments/2026/note.md', 'attachments/2026/a.png')).toBe('a.png')
+  })
+})
+
+describe('the markdown an attachment becomes', () => {
+  it('shows a picture', () => {
+    expect(attachmentMarkdown('a.png', 'attachments/2026/a.png')).toBe(
+      '![a.png](attachments/2026/a.png)',
+    )
+  })
+
+  it('links anything that is not one', () => {
+    expect(attachmentMarkdown('notes.pdf', 'attachments/2026/notes.pdf')).toBe(
+      '[notes.pdf](attachments/2026/notes.pdf)',
+    )
+  })
+
+  it('wraps a path with a space in it, or it is not a link at all', () => {
+    // A screenshot named after the moment has a space in it every time.
+    expect(
+      attachmentMarkdown('2026-08-23 004512.png', 'attachments/2026/2026-08-23 004512.png'),
+    ).toBe('![2026-08-23 004512.png](<attachments/2026/2026-08-23 004512.png>)')
+  })
+
+  it('knows which kinds draw themselves', () => {
+    expect(drawsInline('a.PNG')).toBe(true)
+    expect(drawsInline('a.svg')).toBe(true)
+    expect(drawsInline('a.pdf')).toBe(false)
+    expect(drawsInline('a')).toBe(false)
   })
 })
