@@ -1544,6 +1544,7 @@ export function App(): ReactElement {
         onChange={handleChange}
         onOpenLink={openLink}
         onAttach={storeAttachment}
+        noteRelativePath={selected.relativePath}
         viewRef={editorView}
         wiki={wiki}
         startLine={startLine}

@@ -61,6 +61,7 @@ export function Editor({
   onChange,
   onOpenLink,
   onAttach,
+  noteRelativePath,
   viewRef,
   wiki,
   startLine,
@@ -75,6 +76,12 @@ export function Editor({
    * editor that stays alive.
    */
   readonly onAttach: StoreAttachment
+  /**
+   * Which note this is, so a link written relative to it can be resolved into
+   * a picture. Read once: App remounts this component when a different note is
+   * opened, so it cannot change underneath the editor.
+   */
+  readonly noteRelativePath: string
   /**
    * Handed the live view so the toolbar in the app bar can act on it. A ref
    * rather than a callback: the toolbar reads it when a button is clicked,
@@ -104,6 +111,7 @@ export function Editor({
   const openingText = useRef(initialText)
   const openingLine = useRef(startLine)
   const openingEdited = useRef(editedAt)
+  const openingNote = useRef(noteRelativePath)
   const notify = useRef(onChange)
   const openLink = useRef(onOpenLink)
   const attach = useRef(onAttach)
@@ -131,7 +139,7 @@ export function Editor({
           // The GFM base, so task lists and strikethrough are parsed rather
           // than sitting there as literal text.
           markdown({ base: markdownLanguage, extensions: [wikiLinkSyntax] }),
-          livePreview(openingEdited.current),
+          livePreview(openingEdited.current, openingNote.current),
           wikiLinks({
             isResolved: (target) => wikiContext.current.isResolved(target),
             follow: (target) => {

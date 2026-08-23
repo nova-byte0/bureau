@@ -3,8 +3,11 @@ import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
 import {
+  altTextOf,
   blockDecorationsFor,
   decorationsFor,
+  drawnImages,
+  noteField,
   editedAnchor,
   editedAtField,
   editedLabel,
@@ -561,5 +564,79 @@ describe('an address written on its own', () => {
   it('still shows the words of that link', () => {
     const doc = 'A [proper link](https://example.com) here'
     expect(away(doc)).not.toContain('proper link')
+  })
+})
+
+/**
+ * A picture in a note. The state needs to know which note, because the link is
+ * written relative to it — that is what `noteField` carries.
+ */
+function stateWithNote(doc: string, note: string, cursor = 0): EditorState {
+  const state = EditorState.create({
+    doc,
+    selection: { anchor: cursor },
+    extensions: [markdown({ base: markdownLanguage }), noteField.init(() => note)],
+  })
+  ensureSyntaxTree(state, doc.length, 5000)
+  return state
+}
+
+describe('the pictures a note draws', () => {
+  const note = 'daily/2026-08-23.md'
+  const line = '![A diagram](../attachments/2026/a.png)'
+
+  it('draws one that has a line to itself', () => {
+    const found = drawnImages(stateWithNote(`Before\n\n${line}\n\nAfter`, note, 0))
+    expect(found).toHaveLength(1)
+    expect(found[0]?.url).toBe('bureau-file://vault/attachments/2026/a.png')
+    expect(found[0]?.alt).toBe('A diagram')
+  })
+
+  it('replaces exactly the line, so the block decoration is legal', () => {
+    const doc = `Before\n${line}\nAfter`
+    const found = drawnImages(stateWithNote(doc, note, 0))
+    expect(found[0]?.from).toBe(doc.indexOf(line))
+    expect(found[0]?.to).toBe(doc.indexOf(line) + line.length)
+  })
+
+  it('leaves the line you are on as raw markdown, like everything else here', () => {
+    const doc = `Before\n${line}\nAfter`
+    expect(drawnImages(stateWithNote(doc, note, doc.indexOf(line) + 3))).toStrictEqual([])
+  })
+
+  it('will not draw one in the middle of a sentence', () => {
+    // Deliberate: a block decoration has to cover whole lines, and an inline
+    // widget whose height the editor has not accounted for is the same class
+    // of bug as the one that cost this project a day.
+    expect(drawnImages(stateWithNote(`see ${line} there`, note))).toStrictEqual([])
+  })
+
+  it('never fetches a remote image, which is the tracking pixel rule holding', () => {
+    expect(drawnImages(stateWithNote('![](https://example.com/pixel.gif)', note))).toStrictEqual([])
+    expect(drawnImages(stateWithNote('![](data:image/png;base64,AAAA)', note))).toStrictEqual([])
+  })
+
+  it('draws nothing at all when it does not know which note it is in', () => {
+    // Every other test of this file builds a state without the field, and a
+    // picture drawn against the wrong note would point at the wrong file.
+    expect(drawnImages(stateFor(`${line}`))).toStrictEqual([])
+  })
+
+  it('reaches the block decorations, which is where a height change must come from', () => {
+    const doc = `${line}\n\nsomething else`
+    const found = blockDecorationsFor(stateWithNote(doc, note, doc.length))
+    expect(found).toHaveLength(1)
+    expect(found[0]?.value.spec.block).toBe(true)
+  })
+})
+
+describe('altTextOf', () => {
+  it('is the words between the brackets', () => {
+    expect(altTextOf('![A diagram](a.png)')).toBe('A diagram')
+  })
+
+  it('is empty for a picture with nothing said about it', () => {
+    expect(altTextOf('![](a.png)')).toBe('')
+    expect(altTextOf('not an image')).toBe('')
   })
 })

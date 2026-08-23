@@ -31,6 +31,12 @@ export interface Insertion {
   readonly anchor: number
 }
 
+/** What is on the line either side of where the attachment is going. */
+export interface Surroundings {
+  readonly before: string
+  readonly after: string
+}
+
 /**
  * The arithmetic of putting an attachment into a note.
  *
@@ -40,13 +46,32 @@ export interface Insertion {
  * few characters out, it is a thrown exception in the middle of a DOM update
  * where nothing catches it.
  *
- * Several files in one gesture each end with a newline, so a folder of
- * screenshots arrives as a list rather than as one unreadable line. A single
- * file does not, because one picture dropped into a sentence belongs in the
- * sentence.
+ * **A picture is given a line of its own, and that came out of using it.** An
+ * editor inserts at the cursor, so pasting a screenshot into a note whose
+ * cursor sits at the top — which is where every note opens — produced
+ * `![](x.png)# Ideas`: the image and the heading run together on one line, and
+ * a picture sharing a line is one live preview will not draw. So a picture
+ * pushes anything it would have shared a line with onto the next.
+ *
+ * A file that is not a picture gets none of that. It is a link with a name on
+ * it, and a link belongs in a sentence.
+ *
+ * Several files in one gesture each end with a newline as well, so a folder of
+ * screenshots arrives as a list rather than as one unreadable line.
  */
-export function insertion(docLength: number, at: number, markdown: string, count = 1): Insertion {
-  const insert = count > 1 ? `${markdown}\n` : markdown
+export function insertion(
+  docLength: number,
+  at: number,
+  markdown: string,
+  around: Surroundings = { before: '', after: '' },
+  count = 1,
+): Insertion {
+  // The `!` is what `attachmentMarkdown` writes for a file that draws itself.
+  const draws = markdown.startsWith('!')
+  const opensLine = !draws || around.before.trim() === ''
+  const closesLine = count === 1 && (!draws || around.after.trim() === '')
+
+  const insert = `${opensLine ? '' : '\n'}${markdown}${closesLine ? '' : '\n'}`
   const from = Math.min(Math.max(at, 0), docLength)
   return { from, insert, anchor: from + insert.length }
 }
@@ -63,7 +88,14 @@ export function insertAttachment(
   at: number,
   count = 1,
 ): number {
-  const { from, insert, anchor } = insertion(view.state.doc.length, at, markdown, count)
+  const where = Math.min(Math.max(at, 0), view.state.doc.length)
+  const line = view.state.doc.lineAt(where)
+  const around = {
+    before: view.state.doc.sliceString(line.from, where),
+    after: view.state.doc.sliceString(where, line.to),
+  }
+
+  const { from, insert, anchor } = insertion(view.state.doc.length, where, markdown, around, count)
   view.dispatch({ changes: { from, insert }, selection: { anchor } })
   return anchor
 }

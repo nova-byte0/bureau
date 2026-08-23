@@ -5,7 +5,7 @@ import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view
 import type { DecorationSet, ViewUpdate } from '@codemirror/view'
 import type { SyntaxNodeRef } from '@lezer/common'
 import { tags } from '@lezer/highlight'
-import { sameDay } from '../../shared/types'
+import { attachmentUrl, sameDay } from '../../shared/types'
 import { touchesSelection } from './selection'
 
 /**
@@ -215,7 +215,103 @@ class EditedWidget extends WidgetType {
 }
 
 /**
- * The two decorations that change how tall the document is.
+ * Which note is open, so a link written relative to it can be resolved.
+ *
+ * A field rather than an argument because the decision about what to draw is
+ * a pure function of the state, and the note's own path is part of what that
+ * decision needs. Set once when the editor is built: App remounts the editor
+ * with a key when a different note is opened, so it never changes underneath.
+ */
+export const noteField = StateField.define<string>({
+  create: () => '',
+  update: (value) => value,
+})
+
+/** A picture in the note, and the URL to fetch it from. */
+export interface DrawnImage {
+  readonly from: number
+  readonly to: number
+  readonly url: string
+  readonly alt: string
+}
+
+/**
+ * The pictures to draw, and where.
+ *
+ * **Only an image alone on its line.** An image in the middle of a sentence
+ * stays as text, and that is a decision rather than an oversight: a picture
+ * changes the height of the document, block decorations are the only kind
+ * CodeMirror will take for that, and a block decoration has to cover whole
+ * lines. Drawing one inside a paragraph would mean an inline widget whose
+ * height the editor has not accounted for — which is the same class of bug as
+ * the one that cost this project a day, arriving by a different door.
+ *
+ * A line the selection touches is left as raw markdown, which is the rule the
+ * whole of live preview follows: the line you are on is text, every other line
+ * is the result.
+ *
+ * Remote images are not drawn, because `attachmentUrl` refuses anything with a
+ * scheme on it. That is M4's best privacy property holding now that a note can
+ * hold a picture: the tracking pixel in a pasted signature is never fetched.
+ */
+export function drawnImages(state: EditorState): readonly DrawnImage[] {
+  const note = state.field(noteField, false) ?? ''
+  if (note === '') return []
+
+  const found: DrawnImage[] = []
+  syntaxTree(state).iterate({
+    enter: (node) => {
+      if (node.name !== 'Image') return
+      const line = state.doc.lineAt(node.from)
+      if (node.from !== line.from || node.to !== line.to) return
+      if (touchesSelection(state, line.from, line.to)) return
+
+      const address = node.node.getChild('URL')
+      if (address === null) return
+      const url = attachmentUrl(note, state.doc.sliceString(address.from, address.to))
+      if (url === null) return
+
+      found.push({ from: line.from, to: line.to, url, alt: altTextOf(line.text) })
+    },
+  })
+  return found
+}
+
+/** The words between the brackets of `![these](x.png)`, for a screen reader. */
+export function altTextOf(line: string): string {
+  return /^!\[([^\]]*)\]/.exec(line)?.[1]?.trim() ?? ''
+}
+
+/** A picture, drawn in place of the line that refers to it. */
+class ImageWidget extends WidgetType {
+  readonly url: string
+  readonly alt: string
+
+  constructor(url: string, alt: string) {
+    super()
+    this.url = url
+    this.alt = alt
+  }
+
+  override eq(other: ImageWidget): boolean {
+    return other.url === this.url && other.alt === this.alt
+  }
+
+  override toDOM(): HTMLElement {
+    const frame = document.createElement('div')
+    frame.className = 'cm-md-image'
+    const picture = document.createElement('img')
+    picture.src = this.url
+    // The alt text is the note's own words, and a picture with none is
+    // decoration as far as anything reading the note aloud is concerned.
+    picture.alt = this.alt
+    frame.append(picture)
+    return frame
+  }
+}
+
+/**
+ * The three decorations that change how tall the document is.
  *
  * They live in a state field rather than in the view plugin because CodeMirror
  * refuses to take block decorations from a plugin, and says so by throwing. A
@@ -252,6 +348,15 @@ export function blockDecorationsFor(state: EditorState): Range<Decoration>[] {
         }).range(spot.at),
       )
     }
+  }
+
+  for (const picture of drawnImages(state)) {
+    found.push(
+      Decoration.replace({
+        widget: new ImageWidget(picture.url, picture.alt),
+        block: true,
+      }).range(picture.from, picture.to),
+    )
   }
 
   return found
@@ -491,6 +596,23 @@ const livePreviewTheme = EditorView.theme({
   '.cm-md-front-line': {
     lineHeight: '1.45',
   },
+  /*
+   * A picture stands on the page the way a card stands in a slot: seated on
+   * the ground rather than floating, square-cornered like everything else, and
+   * held to the width of the writing so a screenshot cannot push the words
+   * about. Tall images are capped by height as well, because a phone photograph
+   * is three screens long and a note is a thing you scroll through.
+   */
+  '.cm-md-image': {
+    margin: '0.6em 0',
+  },
+  '.cm-md-image img': {
+    display: 'block',
+    maxWidth: '100%',
+    maxHeight: '60vh',
+    borderRadius: '0',
+    boxShadow: 'var(--shadow)',
+  },
   '.cm-md-edited': {
     fontSize: '0.72em',
     color: 'var(--ink-quiet)',
@@ -499,9 +621,10 @@ const livePreviewTheme = EditorView.theme({
   },
 })
 
-export function livePreview(editedAt: number | null): Extension {
+export function livePreview(editedAt: number | null, noteRelativePath: string): Extension {
   return [
     editedAtField.init(() => editedAt),
+    noteField.init(() => noteRelativePath),
     syntaxHighlighting(markdownHighlight),
     blockDecorations,
     livePreviewPlugin,
