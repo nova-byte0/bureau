@@ -330,6 +330,41 @@ async function awaitCode(
   }
 }
 
+/**
+ * Why Google refused, in its own words where it gave any.
+ *
+ * A bare "(400)" is a dead end: every interesting failure at this endpoint is
+ * a 400, and which one it is decides what you do about it. `invalid_client`
+ * means the OAuth client is a Web application, which must send a secret that a
+ * desktop app cannot keep; `invalid_grant` means the code was already used or
+ * has expired; `redirect_uri_mismatch` means the registered URI is not the
+ * loopback one. Those are three different afternoons.
+ *
+ * The body is Google's own JSON about its own refusal — no token, no address,
+ * nothing of yours — so quoting it back costs nothing and saves the guessing.
+ */
+export function tokenRefusal(status: number, body: string): string {
+  const plain = `Google refused the token request (${String(status)}).`
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(body)
+  } catch {
+    return plain
+  }
+  if (typeof parsed !== 'object' || parsed === null) return plain
+
+  const fields = parsed as Record<string, unknown>
+  const code = typeof fields['error'] === 'string' ? fields['error'] : null
+  const detail =
+    typeof fields['error_description'] === 'string' ? fields['error_description'] : null
+  if (code === null) return plain
+
+  return detail === null
+    ? `Google refused the token request (${String(status)}: ${code}).`
+    : `Google refused the token request (${String(status)}: ${code} — ${detail}).`
+}
+
 async function postForm(fields: Record<string, string>): Promise<unknown> {
   const response = await fetch(TOKEN_ENDPOINT, {
     method: 'POST',
@@ -337,7 +372,7 @@ async function postForm(fields: Record<string, string>): Promise<unknown> {
     body: new URLSearchParams(fields).toString(),
   })
   if (!response.ok) {
-    throw new Error(`Google refused the token request (${String(response.status)}).`)
+    throw new Error(tokenRefusal(response.status, await response.text()))
   }
   return response.json()
 }

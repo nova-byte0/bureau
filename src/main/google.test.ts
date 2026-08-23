@@ -16,6 +16,7 @@ import {
   pkceChallenge,
   randomUrlSafe,
   serializeTokens,
+  tokenRefusal,
   tokensAfterRefresh,
   tokensFrom,
 } from './google'
@@ -470,5 +471,39 @@ describe('parseEvents', () => {
 
   it('skips one unreadable entry rather than losing the whole day', () => {
     expect(parseEvents({ items: [timed, null, 42, { id: 'b' }] })).toHaveLength(1)
+  })
+})
+
+describe('tokenRefusal', () => {
+  it('quotes the code and the description Google gave', () => {
+    const body = '{"error":"invalid_client","error_description":"Unauthorized"}'
+    expect(tokenRefusal(400, body)).toBe(
+      'Google refused the token request (400: invalid_client — Unauthorized).',
+    )
+  })
+
+  it('manages with a code and no description', () => {
+    expect(tokenRefusal(400, '{"error":"invalid_grant"}')).toBe(
+      'Google refused the token request (400: invalid_grant).',
+    )
+  })
+
+  it('falls back to the status when the body is not JSON', () => {
+    // A proxy or a captive portal will answer with HTML, and a status on its
+    // own is still better than pasting a login page into the sidebar.
+    expect(tokenRefusal(502, '<html>Bad gateway</html>')).toBe(
+      'Google refused the token request (502).',
+    )
+  })
+
+  it('falls back when the JSON says nothing about an error', () => {
+    expect(tokenRefusal(400, '{"something":"else"}')).toBe(
+      'Google refused the token request (400).',
+    )
+  })
+
+  it('falls back for JSON that is not an object at all', () => {
+    expect(tokenRefusal(400, '"a bare string"')).toBe('Google refused the token request (400).')
+    expect(tokenRefusal(400, 'null')).toBe('Google refused the token request (400).')
   })
 })
