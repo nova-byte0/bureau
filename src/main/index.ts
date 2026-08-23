@@ -48,7 +48,8 @@ import {
 } from './google'
 import { backlinksTo, buildGraph, buildLinkTargets, unresolvedTargets } from './links'
 import { tally } from './tally'
-import { flags } from './flags'
+import type { SeenAtGoogle, SeenFetch } from './flags'
+import { NOTHING_SEEN, flags, fresh } from './flags'
 import {
   DAILY_TASK_DAYS,
   noteParents,
@@ -519,19 +520,63 @@ async function liveAccessToken(): Promise<{ token: string } | { problem: string 
 }
 
 /**
- * Today's events, fetched now and kept nowhere.
+ * The last answer Google gave, held in memory and nowhere else.
  *
- * Nothing is written to disk and nothing is held between calls: this is a view
- * of somebody else's data, and the failure mode stays "shows nothing" rather
- * than "shows something that stopped being true on Tuesday".
+ * This is a deliberate amendment to "fetched now and kept nowhere", which is
+ * what the two functions below used to say, and the reason that sentence was
+ * there is the reason this has a timestamp on it: a view of somebody else's
+ * data must fail as "shows nothing" rather than as "shows something that
+ * stopped being true on Tuesday".
+ *
+ * What changed is that the observations need facts the vault does not contain,
+ * and asking Google every time the vault changes would be a fetch per
+ * keystroke. So the last answer is kept, and three things bound it:
+ *
+ * It is never drawn. Today and Mail still fetch for themselves; this copy is
+ * read only by `flags`, which is one sentence in a panel rather than a screen
+ * claiming to be current.
+ *
+ * It expires. Past `SEEN_FRESH_MS` it is treated as absent and the rules that
+ * depend on it go quiet, which is the honest answer rather than a stale one.
+ *
+ * It dies with the connection. Signing out or an error clears it, so no
+ * observation can talk about a mailbox this app can no longer read.
+ *
+ * Memory only. Nothing here is written to disk, and quitting forgets it.
+ */
+let seenThreads: SeenFetch<readonly MailThread[]> | null = null
+let seenEvents: SeenFetch<readonly CalendarEvent[]> | null = null
+
+/** What the rules are allowed to see, which is nothing once it has gone stale. */
+function seenAtGoogle(now: number): SeenAtGoogle {
+  return {
+    threads: fresh(seenThreads, now, NOTHING_SEEN.threads),
+    events: fresh(seenEvents, now, NOTHING_SEEN.events),
+  }
+}
+
+/** Forget what Google said. Called when it stops being ours to know. */
+function forgetSeen(): void {
+  seenThreads = null
+  seenEvents = null
+}
+
+/**
+ * Today's events, fetched now and kept only for the observations.
+ *
+ * The window is still drawn from the answer to this call and not from the
+ * copy: what Today shows you is always what was just fetched.
  */
 async function todayEvents(): Promise<TodayEvents> {
   try {
     const access = await liveAccessToken()
     if ('problem' in access) return { state: 'error', message: access.problem }
     const events = await fetchEvents(access.token, dayWindow(new Date()))
+    seenEvents = { what: events, at: Date.now() }
     return { state: 'events', events }
   } catch (error) {
+    // A failed fetch is not evidence that yesterday's answer still holds.
+    seenEvents = null
     return {
       state: 'error',
       message: error instanceof Error ? error.message : 'Could not reach Google.',
@@ -540,7 +585,8 @@ async function todayEvents(): Promise<TodayEvents> {
 }
 
 /**
- * The mail waiting on a reply. Read-only, fetched now, kept nowhere.
+ * The mail waiting on a reply. Read-only, fetched now, and kept only for the
+ * observations — see the note on `seenThreads` above for what bounds that.
  *
  * Consent for mail is checked before the call rather than after it fails: a
  * token issued before this feature existed is a perfectly good token for the
@@ -548,14 +594,20 @@ async function todayEvents(): Promise<TodayEvents> {
  */
 async function waitingMail(): Promise<MailInbox> {
   if (googleTokens !== null && !hasScope(googleTokens, MAIL_SCOPE)) {
+    // No consent for mail is not a temporary failure, so nothing kept from
+    // before it was withdrawn may go on speaking.
+    seenThreads = null
     return { state: 'unauthorised' }
   }
   try {
     const access = await liveAccessToken()
     if ('problem' in access) return { state: 'error', message: access.problem }
     const email = googleTokens?.email ?? ''
-    return { state: 'threads', threads: await fetchWaiting(access.token, email) }
+    const threads = await fetchWaiting(access.token, email)
+    seenThreads = { what: threads, at: Date.now() }
+    return { state: 'threads', threads }
   } catch (error) {
+    seenThreads = null
     return {
       state: 'error',
       message: error instanceof Error ? error.message : 'Could not reach Google.',
@@ -917,11 +969,24 @@ function registerHandlers(): void {
     buildGraph(noteIndex, buildLinkTargets(noteIndex)),
   )
 
-  // The first thing in the app with an opinion. Counted from the index like
-  // the tally: nothing stored, nothing written, nothing off the machine.
-  ipcMain.handle('vault:flags', (): readonly Flag[] =>
-    flags(noteIndex, buildLinkTargets(noteIndex), isoDate(new Date())),
-  )
+  /**
+   * The first thing in the app with an opinion.
+   *
+   * Counted from the index like the tally, plus whatever Google last said —
+   * held in memory only, expired after twelve hours, and empty if it has not
+   * been asked. Nothing is stored, nothing is written, nothing leaves the
+   * machine, and a rule with no data says nothing rather than guessing.
+   */
+  ipcMain.handle('vault:flags', (): readonly Flag[] => {
+    const now = new Date()
+    return flags(
+      noteIndex,
+      buildLinkTargets(noteIndex),
+      isoDate(now),
+      seenAtGoogle(now.getTime()),
+      now,
+    )
+  })
 
   // Counted from the index on the spot and never stored. The one caller is the
   // colophon, which is reached by typing its name into the palette and no
@@ -1217,6 +1282,10 @@ function registerHandlers(): void {
   ipcMain.handle('google:disconnect', async (): Promise<GoogleStatus> => {
     await forgetTokens()
     googleError = null
+    // Signing out is not a failed fetch: it is you saying this app may not
+    // know these things any more, and an observation made from what it knew a
+    // minute ago would be the app disagreeing with that.
+    forgetSeen()
     return googleStatus()
   })
 

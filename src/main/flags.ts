@@ -22,12 +22,12 @@
  * Nothing here is stored, nothing is written, and nothing leaves the machine.
  */
 
-import type { Flag } from '../shared/types'
-import { plainTaskText } from '../shared/types'
+import type { CalendarEvent, Flag, MailThread } from '../shared/types'
+import { draftIn, gmailThreadKey, googleEventKey, plainTaskText } from '../shared/types'
 import type { IndexedNote } from './vault'
 import type { LinkTargets } from './links'
 import { resolveTarget } from './links'
-import { dailyNoteDate } from './search'
+import { dailyNoteDate, notesClaiming } from './search'
 
 /**
  * How many separate days a task has to have been written on before it counts
@@ -54,6 +54,19 @@ function sameTask(text: string): string {
 function days(count: number): string {
   return count === 1 ? '1 day' : `${String(count)} days`
 }
+
+/**
+ * A title, a subject or a task, quoted the same way in every sentence.
+ *
+ * Six rules write a sentence with something of yours inside it, and six
+ * places deciding what quotation marks look like is five too many.
+ */
+function quoted(text: string): string {
+  return `“${text}”`
+}
+
+/** A date as the frontmatter writes it, and the only shape this trusts. */
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 
 /** Whole days between two ISO dates, counted as calendar days rather than hours. */
 export function daysBetween(from: string, to: string): number {
@@ -116,7 +129,7 @@ export function carriedForward(index: ReadonlyMap<string, IndexedNote>): Flag | 
   if (worst === null) return null
   return {
     id: 'carried',
-    text: `You have written “${plainTaskText(worst.task.text)}” on ${String(worst.count)} separate days. It is still open.`,
+    text: `You have written ${quoted(plainTaskText(worst.task.text))} on ${String(worst.count)} separate days. It is still open.`,
     path: worst.task.path,
     line: worst.task.line,
   }
@@ -142,7 +155,7 @@ export function longestOpen(index: ReadonlyMap<string, IndexedNote>, today: stri
 
   return {
     id: 'stale',
-    text: `“${plainTaskText(oldest.text)}” has been open ${days(age)}.`,
+    text: `${quoted(plainTaskText(oldest.text))} has been open ${days(age)}.`,
     path: oldest.path,
     line: oldest.line,
   }
@@ -183,8 +196,179 @@ export function keptMeaningToWrite(
   if (worst === null) return null
   return {
     id: 'unwritten',
-    text: `${String(worst.count)} notes point at “${worst.name}”. Nobody has written it.`,
+    text: `${String(worst.count)} notes point at ${quoted(worst.name)}. Nobody has written it.`,
     path: null,
+    line: null,
+  }
+}
+
+/**
+ * What Google last said, for the three rules that cannot be answered from the
+ * vault alone.
+ *
+ * Handed in rather than fetched, so every rule here stays arithmetic over
+ * values a test can write down. Empty is the honest answer when nothing has
+ * been fetched, or when what was fetched is too old to speak for: a rule with
+ * no data says nothing rather than guessing.
+ */
+export interface SeenAtGoogle {
+  /** Threads Google says are waiting on a reply from you. Already filtered. */
+  readonly threads: readonly MailThread[]
+  /** Today's events, as fetched. */
+  readonly events: readonly CalendarEvent[]
+}
+
+export const NOTHING_SEEN: SeenAtGoogle = { threads: [], events: [] }
+
+/** Something fetched from Google, and when. */
+export interface SeenFetch<T> {
+  readonly what: T
+  readonly at: number
+}
+
+/**
+ * How long an answer from Google is allowed to speak for. Twelve hours.
+ *
+ * Long enough that opening Mail in the morning still lets the panel say
+ * something at four in the afternoon, which is the whole point of keeping the
+ * answer at all. Short enough that an app left running for days cannot tell
+ * you on Thursday what your inbox looked like on Monday.
+ *
+ * A dial nobody has watched yet, like the three thresholds above.
+ */
+export const SEEN_FRESH_MS = 12 * 60 * 60 * 1000
+
+/**
+ * What was fetched, or nothing once it is too old to answer for.
+ *
+ * The expiry lives here rather than beside the variable it guards, because
+ * "how stale is too stale" is a judgement and judgements in main are
+ * judgements no test can ask about.
+ */
+export function fresh<T>(seen: SeenFetch<T> | null, now: number, empty: T): T {
+  if (seen === null) return empty
+  return now - seen.at < SEEN_FRESH_MS ? seen.what : empty
+}
+
+/**
+ * How long a thread has to have been waiting before it is worth saying so.
+ *
+ * A week. Mail already lists everything waiting on a reply, so this rule earns
+ * its place only for the one you have stopped seeing, and something that
+ * arrived on Tuesday is not that.
+ */
+export const WAITING_DAYS = 7
+
+/**
+ * The thread you have stopped seeing.
+ *
+ * Mail sorts newest first, deliberately: the thing you have not answered
+ * longest is not the urgent one. The cost of that is a bottom of the list, and
+ * this rule is about what falls off it. Google decides what is still waiting;
+ * this only picks the oldest of what it was given.
+ */
+export function waitingLongest(seen: SeenAtGoogle, now: Date): Flag | null {
+  let oldest: { readonly thread: MailThread; readonly at: number } | null = null
+  for (const thread of seen.threads) {
+    const at = Date.parse(thread.at)
+    if (Number.isNaN(at)) continue
+    if (oldest === null || at < oldest.at) oldest = { thread, at }
+  }
+  if (oldest === null) return null
+
+  const age = Math.floor((now.getTime() - oldest.at) / 86400000)
+  if (age < WAITING_DAYS) return null
+
+  return {
+    id: 'waiting',
+    text: `${quoted(oldest.thread.subject)} from ${oldest.thread.from} has been waiting ${days(age)} for a reply.`,
+    path: null,
+    line: null,
+  }
+}
+
+/**
+ * A meeting still to come today that nothing has been written about.
+ *
+ * The next one rather than the first: at five in the afternoon, being told
+ * about the nine o'clock standup is not an observation, it is a receipt.
+ *
+ * All-day entries are skipped. A birthday or a week of leave is a marker on
+ * the calendar rather than a meeting you would take notes in, and a rule that
+ * says "write something about this" for one of those is one you learn to
+ * ignore.
+ */
+export function meetingWithoutNote(
+  seen: SeenAtGoogle,
+  claimed: Readonly<Record<string, string>>,
+  now: Date,
+): Flag | null {
+  let next: { readonly event: CalendarEvent; readonly at: number } | null = null
+  for (const event of seen.events) {
+    if (event.allDay) continue
+    const at = Date.parse(event.start)
+    if (Number.isNaN(at) || at <= now.getTime()) continue
+    if (claimed[googleEventKey(event.id)] !== undefined) continue
+    if (next === null || at < next.at) next = { event, at }
+  }
+  if (next === null) return null
+
+  const when = new Date(next.at)
+  const hour = String(when.getHours()).padStart(2, '0')
+  const minute = String(when.getMinutes()).padStart(2, '0')
+  return {
+    id: 'unnoted',
+    text: `${quoted(next.event.title)} at ${hour}:${minute} has no note.`,
+    path: null,
+    line: null,
+  }
+}
+
+/**
+ * A reply you began writing and never sent.
+ *
+ * Two halves from two places, and the split is the point. Whether you still
+ * owe the reply is Google's to say: the draft sits in a note, and a note cannot
+ * know that you answered from your phone an hour later. So this speaks only
+ * about a thread Google still reports as waiting on you.
+ *
+ * How long it has been is the note's to say. The date in its frontmatter was
+ * written when the note was made, which means the number in the sentence is one
+ * you can check by opening the note it is about — and checking the number is
+ * the only reason anyone reads a second observation after the first was wrong.
+ */
+export function abandonedReply(
+  index: ReadonlyMap<string, IndexedNote>,
+  seen: SeenAtGoogle,
+  today: string,
+): Flag | null {
+  const waiting = new Map(seen.threads.map((thread) => [gmailThreadKey(thread.id), thread]))
+
+  let oldest: { readonly note: IndexedNote; readonly from: string; readonly date: string } | null =
+    null
+
+  for (const note of index.values()) {
+    const front = note.parsed.frontmatter
+    if (front === null) continue
+    const key: unknown = front['message']
+    if (typeof key !== 'string' || key === '') continue
+    const thread = waiting.get(key)
+    if (thread === undefined) continue
+    if (draftIn(note.text) === null) continue
+
+    const date: unknown = front['date']
+    if (typeof date !== 'string' || !ISO_DAY.test(date)) continue
+    if (oldest !== null && date >= oldest.date) continue
+    oldest = { note, from: thread.from, date }
+  }
+
+  if (oldest === null) return null
+
+  const age = daysBetween(oldest.date, today)
+  return {
+    id: 'abandoned',
+    text: `You started a reply to ${oldest.from} and have not sent it. Their message is ${days(age)} old.`,
+    path: oldest.note.path,
     line: null,
   }
 }
@@ -195,16 +379,26 @@ export function keptMeaningToWrite(
  * The order is the order and does not depend on the vault: a panel whose rows
  * move about is one you have to read rather than glance at. A rule with
  * nothing to say is absent rather than present and empty.
+ *
+ * The vault-only three come first, and not because they matter more. They are
+ * the three that can always be answered; the other three go quiet whenever
+ * Google has not been asked recently, and a panel whose first line comes and
+ * goes with the network is one whose shape you cannot learn.
  */
 export function flags(
   index: ReadonlyMap<string, IndexedNote>,
   targets: LinkTargets,
   today: string,
+  seen: SeenAtGoogle = NOTHING_SEEN,
+  now: Date = new Date(),
 ): readonly Flag[] {
   const found = [
     carriedForward(index),
     longestOpen(index, today),
     keptMeaningToWrite(index, targets),
+    waitingLongest(seen, now),
+    meetingWithoutNote(seen, notesClaiming(index, 'event'), now),
+    abandonedReply(index, seen, today),
   ]
   return found.filter((flag): flag is Flag => flag !== null)
 }
