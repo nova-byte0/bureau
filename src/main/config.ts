@@ -120,7 +120,20 @@ export function withGoogleClient(inMemory: AppConfig, onDisk: AppConfig): AppCon
   }
 }
 
-/** Read the config, falling back to defaults if it is missing or unreadable. */
+/**
+ * Read the config, falling back to defaults if it is missing or unreadable.
+ *
+ * The byte order mark is stripped before parsing. This file is meant to be
+ * hand-edited — that is a documented way in, and the sidebar names the path —
+ * and on Windows the obvious tools for editing it disagree about whether a
+ * UTF-8 file starts with one. Notepad writes a BOM. PowerShell 5 writes a BOM
+ * for `Set-Content -Encoding utf8`. `JSON.parse` refuses all of them.
+ *
+ * The failure that caused is the reason this exists: the whole file reads as
+ * unreadable, so the app falls back to defaults, and the next save writes
+ * those defaults over what you edited. You lose the vault path and the client
+ * id for putting a BOM in front of them.
+ */
 export async function loadConfig(file: string): Promise<AppConfig> {
   let text: string
   try {
@@ -131,7 +144,7 @@ export async function loadConfig(file: string): Promise<AppConfig> {
 
   let parsed: unknown
   try {
-    parsed = JSON.parse(text)
+    parsed = JSON.parse(text.replace(/^\uFEFF/, ''))
   } catch {
     return DEFAULT_CONFIG
   }

@@ -126,6 +126,23 @@ describe('loadConfig and saveConfig', () => {
     await expect(loadConfig(file)).resolves.toEqual(DEFAULT_CONFIG)
   })
 
+  it('reads a file that starts with a byte order mark', async () => {
+    // Notepad writes one. PowerShell writes one for `Set-Content -Encoding
+    // utf8`. Both are ways somebody edits this file by hand on Windows, and
+    // JSON.parse refuses every one of them — which used to mean the whole
+    // config read as unreadable and the next save wrote defaults over it.
+    const file = configFile(directory)
+    const config = { ...DEFAULT_CONFIG, vaultPath: join(directory, 'Bureau') }
+    await writeFile(file, '\uFEFF' + JSON.stringify(config), 'utf8')
+    await expect(loadConfig(file)).resolves.toEqual(config)
+  })
+
+  it('still refuses a file that is broken as well as marked', async () => {
+    const file = configFile(directory)
+    await writeFile(file, '\uFEFF{ still not json', 'utf8')
+    await expect(loadConfig(file)).resolves.toEqual(DEFAULT_CONFIG)
+  })
+
   it('round-trips a saved config', async () => {
     const file = configFile(directory)
     const config = {
