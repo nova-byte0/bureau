@@ -69,6 +69,7 @@ import {
   gmailThreadKey,
   googleEventKey,
   isoDate,
+  vaultRelativeHref,
 } from '../shared/types'
 import { DEFAULT_CONFIG, configFile, loadConfig, saveConfig, withGoogleClient } from './config'
 import type { IndexedNote } from './vault'
@@ -1218,6 +1219,40 @@ function registerHandlers(): void {
         // the note is exactly as it was.
         return null
       }
+    },
+  )
+
+  /**
+   * Open an attached file in whatever the OS opens that kind of file with.
+   *
+   * A picture draws itself in the note, so this is for everything else — the
+   * PDF you attached, which is otherwise a filename you can read and nothing
+   * you can do. Attaching a file you cannot then open is half a feature.
+   *
+   * The window sends the link as the note wrote it, relative to the note, and
+   * main resolves the two. Nothing else is opened: a link that lands outside
+   * the vault is refused here rather than handed to the shell, and `link:open`
+   * next door still only ever answers for http and https.
+   */
+  ipcMain.handle(
+    'attachment:open',
+    async (_event, noteRelativePath: unknown, href: unknown): Promise<boolean> => {
+      if (typeof noteRelativePath !== 'string' || typeof href !== 'string') return false
+      const vaultPath = currentConfig?.vaultPath
+      if (vaultPath === undefined || vaultPath === null) return false
+
+      const wanted = vaultRelativeHref(noteRelativePath, href)
+      if (wanted === null) return false
+
+      const full = join(vaultPath, ...wanted.split('/'))
+      if (!isInsideVault(vaultPath, full)) return false
+      // A markdown file in the vault is a note, and a note opens here. Handing
+      // one to the OS would open somebody's other editor over the top of this.
+      if (full.toLowerCase().endsWith('.md')) return false
+
+      // openPath resolves with a message rather than rejecting; empty is
+      // success. A file that has gone is not an error worth a dialog.
+      return (await shell.openPath(full)) === ''
     },
   )
 

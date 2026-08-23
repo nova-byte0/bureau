@@ -709,6 +709,16 @@ export interface BureauApi {
    */
   readonly chooseAttachment: (noteRelativePath: string) => Promise<string | null>
   /**
+   * Open a file the note links to, in whatever the OS opens that kind of file
+   * with. False when the link does not point at a file in the vault.
+   *
+   * The window sends the link as the note wrote it and the note it was in;
+   * main resolves the two, and refuses anything that lands outside the vault.
+   * A picture draws itself in the note, so this is for everything else — a PDF
+   * you attached and can otherwise only find in Explorer.
+   */
+  readonly openAttachment: (noteRelativePath: string, href: string) => Promise<boolean>
+  /**
    * Send a note to the Recycle Bin, after asking. False when it was refused,
    * cancelled, or could not be moved — the window never assumes it worked.
    */

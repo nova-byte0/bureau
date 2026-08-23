@@ -35,7 +35,7 @@ import { Today } from './Today'
 import type { EditorView } from '@codemirror/view'
 import { Editor, jumpToLine } from './editor/Editor'
 import { insertAttachment } from './editor/attach'
-import { draftIn } from '../shared/types'
+import { draftIn, vaultRelativeHref } from '../shared/types'
 import type { SettingsPatch, Theme } from '../shared/types'
 import type { AppPaths } from '../shared/types'
 import { Settings } from './Settings'
@@ -733,6 +733,24 @@ export function App(): ReactElement {
   const storeAttachment = useCallback(
     async (name: string, bytes: Uint8Array): Promise<string | null> =>
       selected === null ? null : window.bureau.storeAttachment(selected.relativePath, name, bytes),
+    [selected],
+  )
+
+  /**
+   * A link in a note goes to one of two places, and which one is not a guess:
+   * `vaultRelativeHref` is the same function main resolves it with, so a link
+   * that names a file in the vault opens that file and everything else goes to
+   * the browser. Attaching a PDF you can then only find in Explorer would be
+   * half a feature.
+   */
+  const openLink = useCallback(
+    (url: string): void => {
+      if (selected !== null && vaultRelativeHref(selected.relativePath, url) !== null) {
+        void window.bureau.openAttachment(selected.relativePath, url)
+        return
+      }
+      window.bureau.openExternal(url)
+    },
     [selected],
   )
 
@@ -1524,9 +1542,7 @@ export function App(): ReactElement {
         key={`${selected.path}:${String(reloadToken)}:${String(startLine ?? 0)}`}
         initialText={text}
         onChange={handleChange}
-        onOpenLink={(url) => {
-          window.bureau.openExternal(url)
-        }}
+        onOpenLink={openLink}
         onAttach={storeAttachment}
         viewRef={editorView}
         wiki={wiki}
