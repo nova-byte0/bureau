@@ -230,13 +230,42 @@ export function sortThreads(threads: readonly MailThread[]): readonly MailThread
   return [...threads].sort((a, b) => b.at.localeCompare(a.at))
 }
 
+/**
+ * Why Gmail said no, in its own words where it gave any.
+ *
+ * A 403 was read as "you have not granted mail access", which is one cause and
+ * not the only one: the Gmail API switched off in the Google Cloud project
+ * answers 403 as well. The two need opposite things done about them — one is a
+ * consent screen, the other is a console — and telling somebody to reconnect
+ * when reconnecting cannot help is worse than saying nothing.
+ *
+ * Google's error body describes its own refusal and holds nothing of yours.
+ * Only the first sentence is kept: the rest is a link to the console and a
+ * request id, and the first sentence is the part that says which problem it is.
+ */
+export function mailRefusal(status: number, body: string): string {
+  const plain =
+    status === 403
+      ? 'Google refused to hand over the mail (403).'
+      : `Google would not hand over the mail (${String(status)}).`
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(body)
+  } catch {
+    return plain
+  }
+  const message = stringField(field(parsed, 'error'), 'message')
+  if (message === null || message.trim() === '') return plain
+
+  const first = message.split('. ')[0] ?? message
+  return `${plain.slice(0, -2)}: ${first.trim()}).`
+}
+
 async function get(url: string, accessToken: string): Promise<unknown> {
   const response = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } })
-  if (response.status === 403) {
-    throw new Error('Google refused to hand over the mail. Reconnect to grant access.')
-  }
   if (!response.ok) {
-    throw new Error(`Google would not hand over the mail (${String(response.status)}).`)
+    throw new Error(mailRefusal(response.status, await response.text()))
   }
   return response.json()
 }

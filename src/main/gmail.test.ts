@@ -22,6 +22,7 @@ import {
   threadFor,
   threadIdsFrom,
   withoutQuotedTrailer,
+  mailRefusal,
 } from './gmail'
 
 /** Invented, like every fixture in this repo. */
@@ -730,5 +731,34 @@ describe('readThread', () => {
 
   it('reads nothing out of something that is not a thread', () => {
     expect(readThread({ messages: [] }, ME)).toBeNull()
+  })
+})
+
+describe('mailRefusal', () => {
+  const disabled = JSON.stringify({
+    error: {
+      code: 403,
+      message:
+        'Gmail API has not been used in project 000000000000 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/gmail.googleapis.com/overview?project=000000000000 then retry.',
+    },
+  })
+
+  it('says which 403 this is, rather than guessing at consent', () => {
+    expect(mailRefusal(403, disabled)).toBe(
+      'Google refused to hand over the mail (403: Gmail API has not been used in project 000000000000 before or it is disabled).',
+    )
+  })
+
+  it('keeps only the first sentence, not the console link', () => {
+    expect(mailRefusal(403, disabled)).not.toContain('http')
+  })
+
+  it('falls back to the bare status when the body says nothing useful', () => {
+    expect(mailRefusal(403, '{}')).toBe('Google refused to hand over the mail (403).')
+    expect(mailRefusal(403, 'not json at all')).toBe('Google refused to hand over the mail (403).')
+  })
+
+  it('reads any other status as would-not rather than refused', () => {
+    expect(mailRefusal(500, '{}')).toBe('Google would not hand over the mail (500).')
   })
 })
