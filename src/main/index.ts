@@ -183,6 +183,31 @@ function serveVaultFiles(): void {
   })
 }
 
+/**
+ * Put a file in the vault and say how the note should refer to it.
+ *
+ * Both ways in end here — a paste or a drop that hands over bytes, and a
+ * picker that goes and gets them — because what happens to the file afterwards
+ * is the same either way and should not be written down twice.
+ */
+async function attach(
+  noteRelativePath: string,
+  offeredName: string,
+  bytes: Uint8Array,
+): Promise<string | null> {
+  const vaultPath = currentConfig?.vaultPath
+  if (vaultPath === undefined || vaultPath === null) return null
+
+  const stored = await storeAttachment(vaultPath, offeredName, bytes, new Date())
+  if (stored === null) return null
+
+  // The name comes back off the stored path rather than out of what was
+  // offered: main may have changed it, and the markdown has to say what the
+  // file is actually called.
+  const name = stored.split('/').pop() ?? stored
+  return attachmentMarkdown(name, attachmentLink(noteRelativePath, stored))
+}
+
 function protocolOf(url: string): string | null {
   try {
     return new URL(url).protocol
@@ -1158,17 +1183,41 @@ function registerHandlers(): void {
       // that has been changed without this being changed with it.
       if (!(bytes instanceof Uint8Array)) return null
 
-      const vaultPath = currentConfig?.vaultPath
-      if (vaultPath === undefined || vaultPath === null) return null
+      return await attach(noteRelativePath, offeredName, bytes)
+    },
+  )
 
-      const stored = await storeAttachment(vaultPath, offeredName, bytes, new Date())
-      if (stored === null) return null
+  /**
+   * The same thing from the other end: main asks for the file rather than
+   * being handed one.
+   *
+   * A picker rather than bytes over the bridge, because the bytes are already
+   * on this side — reading a file the window named would mean trusting a path
+   * from the window, which is the one message this app does not take on trust.
+   * Electron's dialog returns a path main chose to show and the user chose to
+   * pick, and that is a different thing entirely.
+   */
+  ipcMain.handle(
+    'attachment:choose',
+    async (_event, noteRelativePath: unknown): Promise<string | null> => {
+      if (typeof noteRelativePath !== 'string') return null
+      if (mainWindow === null || mainWindow.isDestroyed()) return null
 
-      // The name comes back off the stored path rather than out of what the
-      // window offered: main may have changed it, and the markdown has to say
-      // what the file is actually called.
-      const name = stored.split('/').pop() ?? stored
-      return attachmentMarkdown(name, attachmentLink(noteRelativePath, stored))
+      const chosen = await dialog.showOpenDialog(mainWindow, {
+        title: 'Attach a file',
+        buttonLabel: 'Attach',
+        properties: ['openFile'],
+      })
+      const picked = chosen.filePaths[0]
+      if (chosen.canceled || picked === undefined) return null
+
+      try {
+        return await attach(noteRelativePath, basename(picked), await readFile(picked))
+      } catch {
+        // A file that cannot be read is not a crash. Nothing is inserted, and
+        // the note is exactly as it was.
+        return null
+      }
     },
   )
 

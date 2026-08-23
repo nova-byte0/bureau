@@ -701,6 +701,14 @@ export interface BureauApi {
     bytes: Uint8Array,
   ) => Promise<string | null>
   /**
+   * The same, from the other end: main asks which file, then stores it. Null
+   * when the picker was cancelled or the file could not be read.
+   *
+   * A picker rather than a path from the window, because a path from the
+   * window is the one message this app never takes on trust.
+   */
+  readonly chooseAttachment: (noteRelativePath: string) => Promise<string | null>
+  /**
    * Send a note to the Recycle Bin, after asking. False when it was refused,
    * cancelled, or could not be moved — the window never assumes it worked.
    */

@@ -34,6 +34,7 @@ import { Mail } from './Mail'
 import { Today } from './Today'
 import type { EditorView } from '@codemirror/view'
 import { Editor, jumpToLine } from './editor/Editor'
+import { insertAttachment } from './editor/attach'
 import { draftIn } from '../shared/types'
 import type { SettingsPatch, Theme } from '../shared/types'
 import type { AppPaths } from '../shared/types'
@@ -724,6 +725,30 @@ export function App(): ReactElement {
     const view = editorView.current
     if (view !== null) applyFormat(view, action)
   }, [])
+
+  /**
+   * A pasted or dropped file. The note has to be open for there to be
+   * anywhere to put it, and main writes the link relative to that note.
+   */
+  const storeAttachment = useCallback(
+    async (name: string, bytes: Uint8Array): Promise<string | null> =>
+      selected === null ? null : window.bureau.storeAttachment(selected.relativePath, name, bytes),
+    [selected],
+  )
+
+  /**
+   * The paperclip. Main puts up the picker and does the writing; what comes
+   * back is markdown to insert where the cursor was, exactly as a paste does.
+   */
+  const attachFile = useCallback((): void => {
+    const view = editorView.current
+    if (view === null || selected === null) return
+    void window.bureau.chooseAttachment(selected.relativePath).then((markdown) => {
+      if (markdown === null) return
+      insertAttachment(view, markdown, view.state.selection.main.from)
+      view.focus()
+    })
+  }, [selected])
 
   /**
    * The draft on the clipboard, read out of the editor rather than out of the
@@ -1502,6 +1527,7 @@ export function App(): ReactElement {
         onOpenLink={(url) => {
           window.bureau.openExternal(url)
         }}
+        onAttach={storeAttachment}
         viewRef={editorView}
         wiki={wiki}
         startLine={startLine}
@@ -1604,6 +1630,7 @@ export function App(): ReactElement {
             draft={{ present: hasDraft, onCopy: copyDraft }}
             keys={keyLabels}
             onFormat={format}
+            onAttach={attachFile}
             rename={{
               active: renaming,
               draft: draftName,

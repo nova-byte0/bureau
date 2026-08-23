@@ -49,6 +49,25 @@ const FORMAT_BUTTONS: readonly {
   { action: 'task', label: 'Task', glyph: '☑' },
 ]
 
+/**
+ * A paperclip, drawn rather than typed. The glyph U+1F4CE is an emoji on
+ * Windows and arrives in colour, which is the one thing in this bar that would
+ * not be made of the palette.
+ */
+function PaperclipIcon(): ReactElement {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
+      <path
+        d="M10.5 4.5 5.9 9.1a1.6 1.6 0 0 0 2.2 2.2l4.8-4.8a3 3 0 0 0-4.2-4.2L3.6 7.4a4.4 4.4 0 0 0 6.2 6.2l4-4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="square"
+      />
+    </svg>
+  )
+}
+
 function HamburgerIcon(): ReactElement {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
@@ -109,6 +128,7 @@ export function TopBar({
   draft,
   keys,
   onFormat,
+  onAttach,
   views,
   trail,
 }: {
@@ -121,6 +141,8 @@ export function TopBar({
   /** Every command's key as it reads now, by id, so no tooltip can lie. */
   readonly keys: Readonly<Record<string, string>>
   readonly onFormat: (action: FormatAction) => void
+  /** Pick a file and put it in the note. See the paperclip below. */
+  readonly onAttach: () => void
   readonly views: ViewToggles
   readonly trail: TrailControls
 }): ReactElement {
@@ -184,6 +206,24 @@ export function TopBar({
               {button.glyph}
             </button>
           ))}
+          {/*
+           * Paste and drop both work and neither is visible, which is the
+           * mistake this project has made four times over. A picture is the
+           * one thing in a note you cannot type, so it gets the one control
+           * here that is not formatting.
+           */}
+          <button
+            type="button"
+            className="tool"
+            aria-label="Attach a file"
+            title="Attach a file — or paste or drop one"
+            onMouseDown={(event) => {
+              event.preventDefault()
+            }}
+            onClick={onAttach}
+          >
+            <PaperclipIcon />
+          </button>
           {/*
            * Only when there is one. A button offering to copy a draft that is
            * not there would be a promise the note cannot keep — and it is the

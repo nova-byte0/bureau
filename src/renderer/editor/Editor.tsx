@@ -2,6 +2,8 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorState } from '@codemirror/state'
 import { EditorView, drawSelection, keymap } from '@codemirror/view'
+import { attachments } from './attach'
+import type { StoreAttachment } from './attach'
 import { followLinks, livePreview, setEditedAt } from './live-preview'
 import type { WikiLinkContext } from './wikilink'
 import { wikiLinkSyntax, wikiLinks } from './wikilink'
@@ -58,6 +60,7 @@ export function Editor({
   initialText,
   onChange,
   onOpenLink,
+  onAttach,
   viewRef,
   wiki,
   startLine,
@@ -66,6 +69,12 @@ export function Editor({
   readonly initialText: string
   readonly onChange: (text: string) => void
   readonly onOpenLink: (url: string) => void
+  /**
+   * Where a pasted or dropped file goes. Read through a ref like the rest,
+   * because it closes over which note is open and that changes underneath an
+   * editor that stays alive.
+   */
+  readonly onAttach: StoreAttachment
   /**
    * Handed the live view so the toolbar in the app bar can act on it. A ref
    * rather than a callback: the toolbar reads it when a button is clicked,
@@ -97,13 +106,15 @@ export function Editor({
   const openingEdited = useRef(editedAt)
   const notify = useRef(onChange)
   const openLink = useRef(onOpenLink)
+  const attach = useRef(onAttach)
   const wikiContext = useRef(wiki)
 
   useEffect(() => {
     notify.current = onChange
     openLink.current = onOpenLink
+    attach.current = onAttach
     wikiContext.current = wiki
-  }, [onChange, onOpenLink, wiki])
+  }, [onChange, onOpenLink, onAttach, wiki])
 
   useEffect(() => {
     const parent = host.current
@@ -131,6 +142,7 @@ export function Editor({
           followLinks((url) => {
             openLink.current(url)
           }),
+          attachments(() => attach.current),
           keymap.of([...defaultKeymap, ...historyKeymap]),
           bureauTheme,
           EditorView.updateListener.of((update) => {

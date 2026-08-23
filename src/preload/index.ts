@@ -97,6 +97,9 @@ const bureau: BureauApi = {
       string | null
     >,
 
+  chooseAttachment: (noteRelativePath: string): Promise<string | null> =>
+    ipcRenderer.invoke('attachment:choose', noteRelativePath) as Promise<string | null>,
+
   deleteNote: (path: string): Promise<boolean> =>
     ipcRenderer.invoke('note:delete', path) as Promise<boolean>,
 
