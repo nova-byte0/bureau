@@ -452,6 +452,14 @@ async function forgetTokens(): Promise<void> {
  * connection, which is twice a session.
  */
 async function rereadGoogleClient(): Promise<void> {
+  // A change made in the window and not yet on disk is newer than the file,
+  // so it is written before the file is read. Without this the read wins and
+  // the change is destroyed: typing a client id into Settings asks for the
+  // status immediately afterwards, that lands here inside the 500ms save
+  // debounce, and the id goes back to the null still sitting in the file —
+  // which the debounced save then makes permanent. A hand edit is still
+  // honoured, because nothing is flushed when nothing is pending.
+  if (pendingSave !== null) await flushConfigSave()
   const base = currentConfig ?? DEFAULT_CONFIG
   currentConfig = withGoogleClient(base, await loadConfig(settingsFile))
 }
