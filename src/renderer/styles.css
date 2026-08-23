@@ -1590,11 +1590,18 @@ body {
  * between rows rather than a box around each — the shelf, not a stack of
  * cards. Cards are for things you open; these are things you change.
  */
+/* DESIGN.md rule 7: the words win the fight for width. The label and its hint
+   have a floor, the control gives way first, and when they cannot both fit the
+   control wraps onto its own line rather than the words being squeezed into a
+   column one word wide. Which is what this row used to do. */
 .settings__row {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 2rem;
+  /* Two gaps: the second is between the columns, the first is what appears
+     when the control has dropped onto a line of its own. */
+  gap: 0.5rem 2rem;
   padding: 0.75rem 0.25rem;
   border-bottom: 1px solid var(--rule);
 }
@@ -1607,7 +1614,10 @@ body {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
-  min-width: 0;
+  /* The floor. `min()` rather than a bare width so that a window narrower than
+     the floor itself still wraps its text instead of overflowing the panel. */
+  flex: 1 1 min(18rem, 100%);
+  min-width: min(15rem, 100%);
 }
 
 .settings__label {
@@ -1620,8 +1630,12 @@ body {
   max-width: 44ch;
 }
 
+/* Shrinks, and drops below the words when there is no room left to shrink
+   into. `margin-left: auto` keeps it against the right edge either way. */
 .settings__control {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -1641,7 +1655,8 @@ body {
   font: inherit;
   font-size: 0.8rem;
   font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  width: min(28rem, 40vw);
+  /* Shrinks with the row rather than holding 40vw while the label collapses. */
+  width: min(28rem, 100%);
   padding: 0.4rem 0.6rem;
   border: 1px solid var(--rule);
   border-radius: 0;
