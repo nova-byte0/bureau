@@ -395,6 +395,105 @@ export function gmailThreadKey(threadId: string): string {
 }
 
 /**
+ * The scheme a picture in a note is fetched over.
+ *
+ * A vault image cannot be `file:`. The window is sandboxed and its policy is
+ * `img-src 'self' data:`, so a `file://` image simply does not appear — and
+ * loosening the policy to allow `file:` would hand the window every file on
+ * the machine, which is the one thing the sandbox exists to prevent. A `data:`
+ * URI would work and would hold every picture in the note in memory twice.
+ *
+ * So: a scheme of our own, served by main, which resolves only inside the
+ * vault. The host is fixed rather than meaningful — a standard scheme needs
+ * one, and naming it after the thing it serves makes the URL read.
+ */
+export const ATTACHMENT_SCHEME = 'bureau-file'
+const ATTACHMENT_ORIGIN = `${ATTACHMENT_SCHEME}://vault/`
+
+/**
+ * Where a link in a note points, as a path from the vault root. Null when it
+ * points outside the vault or somewhere that is not a file at all.
+ *
+ * Markdown resolves a relative link against the file it sits in, so this is
+ * the same arithmetic every other markdown tool does — `../attachments/x.png`
+ * in `daily/2026-08-23.md` is `attachments/x.png`. Anything with a scheme on
+ * it is somebody else's business: an `http:` image is a remote image, and this
+ * app does not fetch those.
+ */
+export function vaultRelativeHref(noteRelativePath: string, href: string): string | null {
+  if (href === '' || href.includes(':') || href.startsWith('/') || href.startsWith('\\'))
+    return null
+
+  const parts = noteRelativePath.split('/').slice(0, -1)
+  for (const step of href.split('/')) {
+    if (step === '' || step === '.') continue
+    if (step === '..') {
+      // Out of the vault entirely, which no note may point at.
+      if (parts.length === 0) return null
+      parts.pop()
+      continue
+    }
+    parts.push(step)
+  }
+  return parts.length === 0 ? null : parts.join('/')
+}
+
+/**
+ * The URL the window fetches a note's picture from. Null for a link this app
+ * will not serve.
+ *
+ * Built here rather than in the widget that uses it because it is a contract
+ * between the two processes — the window writes these URLs and main answers
+ * them — and a contract with one side of it inside a component is one no test
+ * can ask a question about.
+ */
+export function attachmentUrl(noteRelativePath: string, href: string): string | null {
+  const relative = vaultRelativeHref(noteRelativePath, decodeHref(href))
+  if (relative === null) return null
+  return ATTACHMENT_ORIGIN + relative.split('/').map(encodeURIComponent).join('/')
+}
+
+/**
+ * A markdown link may be percent-encoded and may be wrapped in angle brackets;
+ * both are ordinary CommonMark and both arrive here from the parser as written.
+ * A screenshot named after the moment has a space in it every time, so this is
+ * the common case rather than the exotic one.
+ */
+function decodeHref(href: string): string {
+  const bare = href.startsWith('<') && href.endsWith('>') ? href.slice(1, -1) : href
+  try {
+    return decodeURI(bare)
+  } catch {
+    // A stray percent is not a reason to fail; it is just not an escape.
+    return bare
+  }
+}
+
+/**
+ * The vault-relative path a `bureau-file:` URL is asking for, as main reads it
+ * back. Null when the URL is not one of ours or points out of the vault.
+ *
+ * The inverse of `attachmentUrl`, and here beside it for the reason inverses
+ * always belong beside each other: a change to one that is not a change to the
+ * other is a bug that shows up as a picture that will not load.
+ */
+export function attachmentUrlPath(url: string): string | null {
+  if (!url.startsWith(ATTACHMENT_ORIGIN)) return null
+  let decoded
+  try {
+    decoded = decodeURIComponent(
+      url.slice(ATTACHMENT_ORIGIN.length).split('?')[0]?.split('#')[0] ?? '',
+    )
+  } catch {
+    return null
+  }
+  if (decoded === '') return null
+  const parts = decoded.split('/')
+  if (parts.some((part) => part === '' || part === '.' || part === '..')) return null
+  return parts.join('/')
+}
+
+/**
  * What today looks like, or why it could not be found out.
  *
  * Never both, and never stale: nothing is cached to disk, so a day that cannot

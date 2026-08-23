@@ -4,6 +4,8 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  net,
+  protocol,
   safeStorage,
   session,
   shell,
@@ -11,7 +13,7 @@ import {
 import { existsSync } from 'node:fs'
 import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { FSWatcher } from 'chokidar'
 import type {
   AppConfig,
@@ -61,7 +63,13 @@ import {
   search,
   tagIndex,
 } from './search'
-import { gmailThreadKey, googleEventKey, isoDate } from '../shared/types'
+import {
+  ATTACHMENT_SCHEME,
+  attachmentUrlPath,
+  gmailThreadKey,
+  googleEventKey,
+  isoDate,
+} from '../shared/types'
 import { DEFAULT_CONFIG, configFile, loadConfig, saveConfig, withGoogleClient } from './config'
 import type { IndexedNote } from './vault'
 import {
@@ -104,7 +112,9 @@ const contentSecurityPolicy = [
   "default-src 'self'",
   isDev ? "script-src 'self' 'unsafe-inline'" : "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
+  // The vault's own pictures, and nothing else off the disk. See
+  // ATTACHMENT_SCHEME: `file:` here would be every file on the machine.
+  `img-src 'self' data: ${ATTACHMENT_SCHEME}:`,
   "font-src 'self' data:",
   isDev ? "connect-src 'self' ws:" : "connect-src 'self'",
 ].join('; ')
@@ -137,6 +147,39 @@ function applyContentSecurityPolicy(): void {
         'Content-Security-Policy': [contentSecurityPolicy],
       },
     })
+  })
+}
+
+/**
+ * Serve the vault's own files to the window, and nothing else.
+ *
+ * Registered as a scheme rather than allowing `file:` because the two are not
+ * the same size of permission: this answers for exactly the files under the
+ * vault, and `file:` would answer for the whole disk. Every request is turned
+ * back into a vault-relative path, joined to the vault, and checked with the
+ * same `isInsideVault` every other path in this app goes through.
+ *
+ * `net.fetch` on a `file://` URL does the reading, which is worth the
+ * indirection: it works out the content type, handles a range request, and
+ * streams rather than holding a video in memory to answer for it.
+ */
+function serveVaultFiles(): void {
+  protocol.handle(ATTACHMENT_SCHEME, async (request) => {
+    const wanted = attachmentUrlPath(request.url)
+    const vaultPath = currentConfig?.vaultPath
+    if (wanted === null || vaultPath === undefined || vaultPath === null) {
+      return new Response(null, { status: 404 })
+    }
+
+    const full = join(vaultPath, ...wanted.split('/'))
+    if (!isInsideVault(vaultPath, full)) return new Response(null, { status: 404 })
+
+    try {
+      return await net.fetch(pathToFileURL(full).toString())
+    } catch {
+      // A picture that is not there is a broken image, not a broken app.
+      return new Response(null, { status: 404 })
+    }
   })
 }
 
@@ -1380,6 +1423,7 @@ function registerHandlers(): void {
 
 async function start(): Promise<void> {
   applyContentSecurityPolicy()
+  serveVaultFiles()
 
   settingsFile = configFile(app.getPath('userData'))
   tokenFile = join(app.getPath('userData'), 'google-tokens.bin')
@@ -1416,6 +1460,20 @@ app.on('before-quit', (event) => {
     app.quit()
   })()
 })
+
+/**
+ * The scheme has to be declared before the app is ready, and nowhere later.
+ *
+ * `standard` is what gives it a host and relative paths; `secure` is what stops
+ * Chromium treating it as untrustworthy content on a page that is otherwise
+ * secure, which would drop the picture without saying why. It is deliberately
+ * not `supportFetchAPI` and not `corsEnabled`: the window displays these, it
+ * never reads one, and a scheme script can fetch is a scheme script can
+ * exfiltrate a note through.
+ */
+protocol.registerSchemesAsPrivileged([
+  { scheme: ATTACHMENT_SCHEME, privileges: { standard: true, secure: true, stream: true } },
+])
 
 /**
  * One Bureau at a time.

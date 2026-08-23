@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { draftIn, gmailThreadKey, googleEventKey, isoDate, replyHeading, sameDay } from './types'
+import {
+  attachmentUrl,
+  attachmentUrlPath,
+  draftIn,
+  gmailThreadKey,
+  googleEventKey,
+  isoDate,
+  replyHeading,
+  sameDay,
+  vaultRelativeHref,
+} from './types'
 
 /**
  * The two sides of the bridge have to agree about where a draft lives: main
@@ -139,5 +149,107 @@ describe('sameDay', () => {
   it('does not confuse the same day of a different month or year', () => {
     expect(sameDay(new Date(2026, 7, 21), new Date(2026, 8, 21))).toBe(false)
     expect(sameDay(new Date(2025, 7, 21), new Date(2026, 7, 21))).toBe(false)
+  })
+})
+
+/**
+ * Where a link in a note points, and the URL the window fetches it from. Both
+ * sides of the bridge answer to these: the window builds the URL, main reads
+ * it back, and the two disagreeing is a picture that silently will not load.
+ */
+describe('vaultRelativeHref', () => {
+  it('resolves a link beside the note', () => {
+    expect(vaultRelativeHref('Ideas.md', 'attachments/2026/a.png')).toBe('attachments/2026/a.png')
+  })
+
+  it('resolves a link out of the folder the note is in', () => {
+    expect(vaultRelativeHref('daily/2026-08-23.md', '../attachments/2026/a.png')).toBe(
+      'attachments/2026/a.png',
+    )
+  })
+
+  it('is the exact inverse of the link a stored attachment gets', () => {
+    // attachmentLink writes these; this reads them. A note three deep is where
+    // an off-by-one in either would show up.
+    expect(vaultRelativeHref('a/b/c/note.md', '../../../attachments/2026/a.png')).toBe(
+      'attachments/2026/a.png',
+    )
+  })
+
+  it('steps over the pieces of a path that mean nothing', () => {
+    expect(vaultRelativeHref('Ideas.md', './attachments//2026/a.png')).toBe(
+      'attachments/2026/a.png',
+    )
+  })
+
+  it('refuses to point out of the vault', () => {
+    expect(vaultRelativeHref('Ideas.md', '../secrets.txt')).toBeNull()
+    expect(vaultRelativeHref('daily/note.md', '../../../../etc/hosts')).toBeNull()
+  })
+
+  it('refuses an absolute path and anything with a scheme on it', () => {
+    expect(vaultRelativeHref('Ideas.md', '/etc/hosts')).toBeNull()
+    expect(vaultRelativeHref('Ideas.md', 'C:\\Windows\\win.ini')).toBeNull()
+    expect(vaultRelativeHref('Ideas.md', '\\\\server\\share\\file.png')).toBeNull()
+    expect(vaultRelativeHref('Ideas.md', 'https://example.com/tracker.png')).toBeNull()
+    expect(vaultRelativeHref('Ideas.md', 'data:image/png;base64,AAAA')).toBeNull()
+    expect(vaultRelativeHref('Ideas.md', '')).toBeNull()
+  })
+})
+
+describe('attachmentUrl', () => {
+  it('is a URL for a picture in the vault', () => {
+    expect(attachmentUrl('Ideas.md', 'attachments/2026/a.png')).toBe(
+      'bureau-file://vault/attachments/2026/a.png',
+    )
+  })
+
+  it('escapes a name with a space in it, which is every pasted screenshot', () => {
+    expect(attachmentUrl('Ideas.md', '<attachments/2026/2026-08-23 004512.png>')).toBe(
+      'bureau-file://vault/attachments/2026/2026-08-23%20004512.png',
+    )
+  })
+
+  it('reads a link that was already escaped', () => {
+    expect(attachmentUrl('Ideas.md', 'attachments/2026/a%20b.png')).toBe(
+      'bureau-file://vault/attachments/2026/a%20b.png',
+    )
+  })
+
+  it('is nothing at all for a remote image', () => {
+    expect(attachmentUrl('Ideas.md', 'https://example.com/tracker.png')).toBeNull()
+  })
+
+  it('round-trips through the path main reads back out of it', () => {
+    for (const href of ['attachments/2026/a.png', '<attachments/2026/a b.png>', '../a.png']) {
+      const url = attachmentUrl('daily/note.md', href)
+      expect(url).not.toBeNull()
+      expect(attachmentUrlPath(url ?? '')).toBe(
+        vaultRelativeHref('daily/note.md', href.replace(/^<|>$/g, '')),
+      )
+    }
+  })
+})
+
+describe('attachmentUrlPath', () => {
+  it('refuses a URL that is not ours', () => {
+    expect(attachmentUrlPath('file:///etc/hosts')).toBeNull()
+    expect(attachmentUrlPath('bureau-file://elsewhere/a.png')).toBeNull()
+    expect(attachmentUrlPath('https://vault/a.png')).toBeNull()
+  })
+
+  it('refuses traversal, however it is spelled', () => {
+    expect(attachmentUrlPath('bureau-file://vault/../../etc/hosts')).toBeNull()
+    expect(attachmentUrlPath('bureau-file://vault/%2e%2e/%2e%2e/etc/hosts')).toBeNull()
+    expect(attachmentUrlPath('bureau-file://vault/a//b.png')).toBeNull()
+  })
+
+  it('drops a query and a fragment rather than looking for a file named after them', () => {
+    expect(attachmentUrlPath('bureau-file://vault/a.png?v=2')).toBe('a.png')
+    expect(attachmentUrlPath('bureau-file://vault/a.png#top')).toBe('a.png')
+  })
+
+  it('refuses an empty path', () => {
+    expect(attachmentUrlPath('bureau-file://vault/')).toBeNull()
   })
 })
