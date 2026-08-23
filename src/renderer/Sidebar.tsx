@@ -22,6 +22,7 @@ export function Sidebar({
   mode,
   onMode,
   onNewNote,
+  onDailyNote,
   onSettings,
   keys,
   children,
@@ -29,6 +30,8 @@ export function Sidebar({
   readonly mode: SidebarMode
   readonly onMode: (mode: SidebarMode) => void
   readonly onNewNote: () => void
+  /** Today's note, which had a key and a palette entry and no way to see it. */
+  readonly onDailyNote: () => void
   readonly onSettings: () => void
   /** Every command's key as it reads now, by id, so no tooltip can lie. */
   readonly keys: Readonly<Record<string, string>>
@@ -45,14 +48,30 @@ export function Sidebar({
         <span className="sidebar__name">Bureau</span>
       </div>
 
-      <button
-        type="button"
-        className="new-note"
-        onClick={onNewNote}
-        title={labelWithKey('New note', keys['note.new'])}
-      >
-        <span aria-hidden="true">+</span> New note
-      </button>
+      {/*
+        Two ways to start writing, side by side, because they are the same size
+        of decision: a note you name, and the one that is already named after
+        today. The daily note had a key and a palette entry and nothing you
+        could see, which is the rule this project has now broken four times.
+      */}
+      <div className="starts">
+        <button
+          type="button"
+          className="new-note"
+          onClick={onNewNote}
+          title={labelWithKey('New note', keys['note.new'])}
+        >
+          <span aria-hidden="true">+</span> New note
+        </button>
+        <button
+          type="button"
+          className="new-note"
+          onClick={onDailyNote}
+          title={labelWithKey("Today's note", keys['note.daily'])}
+        >
+          <span aria-hidden="true">▦</span> Today
+        </button>
+      </div>
 
       <div className="modes" role="tablist" aria-label="What to show">
         {MODES.map((entry) => (

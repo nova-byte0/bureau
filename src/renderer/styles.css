@@ -514,6 +514,24 @@ body {
   gap: 0.25rem;
 }
 
+/* Two ways to start writing, side by side. The named one takes the room it
+   needs for its label; the dated one is the same height and no wider than it
+   has to be, because it says one word. */
+.starts {
+  display: flex;
+  gap: 0.35rem;
+  margin-bottom: 0.35rem;
+}
+
+.starts .new-note {
+  flex: 1 1 auto;
+  margin-bottom: 0;
+}
+
+.starts .new-note + .new-note {
+  flex: 0 0 auto;
+}
+
 .new-note {
   display: flex;
   align-items: baseline;

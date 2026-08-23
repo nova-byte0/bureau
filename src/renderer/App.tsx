@@ -1518,6 +1518,7 @@ export function App(): ReactElement {
             mode={sidebarMode}
             onMode={setSidebarMode}
             onNewNote={newNote}
+            onDailyNote={openToday}
             onSettings={openSettingsView}
             keys={keyLabels}
           >
