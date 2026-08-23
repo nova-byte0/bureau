@@ -1,6 +1,6 @@
 import { watch } from 'chokidar'
 import type { FSWatcher } from 'chokidar'
-import { mkdir, open, readFile, readdir, rename, stat } from 'node:fs/promises'
+import { mkdir, open, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import type { CalendarEvent, MailThread, ParsedNote, VaultNote } from '../shared/types'
 import { draftIn, isoDate, replyHeading } from '../shared/types'
@@ -231,27 +231,27 @@ function isAlreadyThere(error: unknown): boolean {
 }
 
 /**
- * Create an empty note under a name nothing else is using.
+ * Claim an empty file under a name nothing else is using: `stem.ext`, then
+ * `stem 2.ext`, and so on.
  *
- * No name is asked for, because capture is one keystroke and no decision. The
- * note titles itself the moment you write a heading in it, and the index picks
- * that up on the next save. Untitled.md, then Untitled 2.md, and so on.
+ * Two callers now — a new note and a dropped attachment — and both need the
+ * same property, which is why this is one function rather than two loops that
+ * would eventually disagree about what "already taken" means.
+ *
+ * `wx` is what makes it safe: it fails when the file exists, so asking and
+ * claiming are a single step that cannot race another writer. Checking first
+ * and then creating would be two, with room between them.
  */
-export async function createNote(vaultPath: string, baseName = 'Untitled'): Promise<string | null> {
+async function createExclusively(
+  directory: string,
+  stem: string,
+  extension: string,
+): Promise<string | null> {
   for (let n = 1; n <= 999; n += 1) {
-    const name = n === 1 ? `${baseName}${MARKDOWN}` : `${baseName} ${n}${MARKDOWN}`
-    const full = join(vaultPath, name)
+    const full = join(directory, `${stem}${n === 1 ? '' : ` ${String(n)}`}${extension}`)
     try {
-      // 'wx' fails when the file exists, so the check and the create are one
-      // step and cannot race another writer.
       const handle = await open(full, 'wx')
       await handle.close()
-      try {
-        const stats = await stat(full)
-        rememberOwnWrite(full, stats.mtimeMs)
-      } catch {
-        // No suppression, so the watcher re-indexes a file we already indexed.
-      }
       return full
     } catch (error) {
       if (isAlreadyThere(error)) continue
@@ -259,6 +259,26 @@ export async function createNote(vaultPath: string, baseName = 'Untitled'): Prom
     }
   }
   return null
+}
+
+/**
+ * Create an empty note under a name nothing else is using.
+ *
+ * No name is asked for, because capture is one keystroke and no decision. The
+ * note titles itself the moment you write a heading in it, and the index picks
+ * that up on the next save. Untitled.md, then Untitled 2.md, and so on.
+ */
+export async function createNote(vaultPath: string, baseName = 'Untitled'): Promise<string | null> {
+  const full = await createExclusively(vaultPath, baseName, MARKDOWN)
+  if (full === null) return null
+
+  try {
+    const stats = await stat(full)
+    rememberOwnWrite(full, stats.mtimeMs)
+  } catch {
+    // No suppression, so the watcher re-indexes a file we already indexed.
+  }
+  return full
 }
 
 function isHidden(vaultPath: string, candidate: string): boolean {
@@ -785,4 +805,58 @@ export function drawsInline(name: string): boolean {
 export function attachmentMarkdown(name: string, href: string): string {
   const target = href.includes(' ') ? `<${href}>` : href
   return `${drawsInline(name) ? '!' : ''}[${name}](${target})`
+}
+
+/**
+ * Put a file in the vault and say where it landed, as a path relative to the
+ * vault root. Null when there was nothing usable to write.
+ *
+ * Main does the writing rather than the window, because every path in this app
+ * is already checked here and a second place that writes files is a second
+ * place that has to remember to. The window sends bytes and a name it was
+ * given; neither is trusted. `safeFileName` takes the tail of the name, and
+ * the finished path is checked against the vault afterwards — which is belt
+ * and braces, and cheap enough to be worth having twice.
+ *
+ * Nothing is recorded as our own write, unlike a note. Echo suppression exists
+ * so the watcher does not re-parse a file we just saved, and the watcher only
+ * ever looks at `.md`: an attachment is invisible to it either way. Recording
+ * one would be a line that reads as load-bearing and is not.
+ */
+export async function storeAttachment(
+  vaultPath: string,
+  offered: string,
+  bytes: Uint8Array,
+  when: Date,
+): Promise<string | null> {
+  // No guard on the name being empty, because `attachmentName` never returns
+  // one: a name with nothing usable left in it falls through to the timestamp,
+  // the same way a pasted screenshot does. A file you dropped ends up in the
+  // vault whatever it was called, which is the right answer — refusing it
+  // would lose the file to save you from its name.
+  const name = attachmentName(offered, when)
+
+  const folder = join(vaultPath, ...attachmentFolder(when).split('/'))
+  if (!isInsideVault(vaultPath, folder)) return null
+
+  try {
+    await mkdir(folder, { recursive: true })
+  } catch {
+    return null
+  }
+
+  // Split by hand rather than through extensionOf, which lower-cases: a file
+  // you chose keeps its name, and `Holiday.JPG` is part of the name you chose.
+  const dot = name.lastIndexOf('.')
+  const stem = dot <= 0 ? name : name.slice(0, dot)
+  const full = await createExclusively(folder, stem, dot <= 0 ? '' : name.slice(dot))
+  if (full === null) return null
+  if (!isInsideVault(vaultPath, full)) return null
+
+  try {
+    await writeFile(full, bytes)
+  } catch {
+    return null
+  }
+  return relative(vaultPath, full).split(sep).join('/')
 }

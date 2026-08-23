@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -34,6 +34,7 @@ import {
   isOwnEcho,
   readNote,
   scanNotes,
+  storeAttachment,
   watchVault,
   writeNote,
 } from './vault'
@@ -1149,5 +1150,72 @@ describe('the markdown an attachment becomes', () => {
     expect(drawsInline('a.svg')).toBe(true)
     expect(drawsInline('a.pdf')).toBe(false)
     expect(drawsInline('a')).toBe(false)
+  })
+})
+
+describe('storing an attachment', () => {
+  let vault: string
+  const when = new Date(2026, 7, 23, 0, 45, 12)
+
+  beforeEach(async () => {
+    vault = await mkdtemp(join(tmpdir(), 'bureau-vault-'))
+  })
+
+  afterEach(async () => {
+    await rm(vault, { recursive: true, force: true })
+  })
+
+  const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
+
+  it('writes the file and says where it went', async () => {
+    const at = await storeAttachment(vault, 'diagram.png', bytes('one'), when)
+    expect(at).toBe('attachments/2026/diagram.png')
+    expect(await readFile(join(vault, 'attachments', '2026', 'diagram.png'), 'utf8')).toBe('one')
+  })
+
+  it('makes the year folder that was not there', async () => {
+    await storeAttachment(vault, 'diagram.png', bytes('one'), when)
+    expect(await readdir(join(vault, 'attachments'))).toStrictEqual(['2026'])
+  })
+
+  it('never overwrites a file already there', async () => {
+    const first = await storeAttachment(vault, 'diagram.png', bytes('one'), when)
+    const second = await storeAttachment(vault, 'diagram.png', bytes('two'), when)
+    expect(first).toBe('attachments/2026/diagram.png')
+    expect(second).toBe('attachments/2026/diagram 2.png')
+    expect(await readFile(join(vault, 'attachments', '2026', 'diagram.png'), 'utf8')).toBe('one')
+  })
+
+  it('keeps the case of the name you chose', async () => {
+    expect(await storeAttachment(vault, 'Holiday.JPG', bytes('one'), when)).toBe(
+      'attachments/2026/Holiday.JPG',
+    )
+  })
+
+  it('names a pasted screenshot after the moment instead', async () => {
+    expect(await storeAttachment(vault, 'image.png', bytes('one'), when)).toBe(
+      'attachments/2026/2026-08-23 004512.png',
+    )
+  })
+
+  it('cannot be talked out of the vault by the name it is given', async () => {
+    const at = await storeAttachment(vault, '../../../hosts', bytes('one'), when)
+    expect(at).toBe('attachments/2026/hosts')
+  })
+
+  it('still keeps a file whose name had nothing usable in it', async () => {
+    // Losing the file to save you from its name would be the worse answer, so
+    // it falls through to the timestamp exactly as a pasted screenshot does.
+    expect(await storeAttachment(vault, '???', bytes('one'), when)).toBe(
+      'attachments/2026/2026-08-23 004512.png',
+    )
+  })
+
+  it('writes the bytes it was given, not a version of them', async () => {
+    const raw = new Uint8Array([0, 1, 2, 253, 254, 255])
+    const at = await storeAttachment(vault, 'thing.bin', raw, when)
+    expect(at).toBe('attachments/2026/thing.bin')
+    const back = await readFile(join(vault, 'attachments', '2026', 'thing.bin'))
+    expect(new Uint8Array(back)).toStrictEqual(raw)
   })
 })

@@ -587,6 +587,21 @@ export interface BureauApi {
    */
   readonly createNote: (title?: string) => Promise<VaultNote | null>
   /**
+   * Put a file in the vault beside the notes and return the markdown that
+   * refers to it, ready to insert where the cursor is. Null when it could not
+   * be written.
+   *
+   * The window sends the bytes and whatever name it was handed by a drop or a
+   * paste; main decides what the file is called, where it goes, and how the
+   * note refers to it. Nothing the window says about a path is trusted, and it
+   * never learns one — what comes back is a link relative to the note.
+   */
+  readonly storeAttachment: (
+    noteRelativePath: string,
+    offeredName: string,
+    bytes: Uint8Array,
+  ) => Promise<string | null>
+  /**
    * Send a note to the Recycle Bin, after asking. False when it was refused,
    * cancelled, or could not be moved — the window never assumes it worked.
    */

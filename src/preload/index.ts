@@ -88,6 +88,15 @@ const bureau: BureauApi = {
   createNote: (title?: string): Promise<VaultNote | null> =>
     ipcRenderer.invoke('note:create', title) as Promise<VaultNote | null>,
 
+  storeAttachment: (
+    noteRelativePath: string,
+    offeredName: string,
+    bytes: Uint8Array,
+  ): Promise<string | null> =>
+    ipcRenderer.invoke('attachment:store', noteRelativePath, offeredName, bytes) as Promise<
+      string | null
+    >,
+
   deleteNote: (path: string): Promise<boolean> =>
     ipcRenderer.invoke('note:delete', path) as Promise<boolean>,
 

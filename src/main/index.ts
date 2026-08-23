@@ -67,6 +67,8 @@ import type { IndexedNote } from './vault'
 import {
   buildIndex,
   attachedNoteBaseName,
+  attachmentLink,
+  attachmentMarkdown,
   eventNoteText,
   replySection,
   threadNoteText,
@@ -79,6 +81,7 @@ import {
   isInsideVault,
   isOwnEcho,
   openDailyNote,
+  storeAttachment,
   readNote,
   renameNote,
   watchVault,
@@ -1098,6 +1101,33 @@ function registerHandlers(): void {
       title: indexed.parsed.title,
     }
   })
+
+  ipcMain.handle(
+    'attachment:store',
+    async (
+      _event,
+      noteRelativePath: unknown,
+      offeredName: unknown,
+      bytes: unknown,
+    ): Promise<string | null> => {
+      if (typeof noteRelativePath !== 'string' || typeof offeredName !== 'string') return null
+      // Electron hands a Uint8Array across as one; anything else is a window
+      // that has been changed without this being changed with it.
+      if (!(bytes instanceof Uint8Array)) return null
+
+      const vaultPath = currentConfig?.vaultPath
+      if (vaultPath === undefined || vaultPath === null) return null
+
+      const stored = await storeAttachment(vaultPath, offeredName, bytes, new Date())
+      if (stored === null) return null
+
+      // The name comes back off the stored path rather than out of what the
+      // window offered: main may have changed it, and the markdown has to say
+      // what the file is actually called.
+      const name = stored.split('/').pop() ?? stored
+      return attachmentMarkdown(name, attachmentLink(noteRelativePath, stored))
+    },
+  )
 
   ipcMain.handle(
     'note:rename',
