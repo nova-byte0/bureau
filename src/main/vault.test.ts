@@ -1072,9 +1072,28 @@ describe('what an attachment is called', () => {
     expect(safeFileName('bad<>name?.png')).toBe('badname.png')
   })
 
+  // The same list `fileNameFor` answers to, which is the point of it being one
+  // list: a character either process refuses is a character both refuse, and a
+  // test that names them all is what stops the two drifting apart again.
+  it('drops every one of them, not just the ones a regex remembered', () => {
+    for (const character of ['<', '>', ':', '"', '|', '?', '*']) {
+      expect(safeFileName(`a${character}b.png`)).toBe('ab.png')
+      expect(fileNameFor(`a${character}b`)).toBe('a b.md')
+    }
+    // The two separators are the exception, and only for a filename: the tail
+    // after the last one is the name, which is what stops a path walking out
+    // of the folder it is being written into.
+    for (const separator of ['/', String.fromCharCode(92)]) {
+      expect(safeFileName(`a${separator}b.png`)).toBe('b.png')
+      expect(fileNameFor(`a${separator}b`)).toBe('a b.md')
+    }
+  })
+
   it('refuses to hand Windows a reserved device name', () => {
     expect(safeFileName('con.png')).toBe('_con.png')
     expect(safeFileName('LPT1.txt')).toBe('_LPT1.txt')
+    expect(safeFileName('com9.png')).toBe('_com9.png')
+    expect(fileNameFor('com9')).toBe('com9 note.md')
   })
 
   it('is empty when there was nothing usable in it', () => {

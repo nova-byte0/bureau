@@ -683,16 +683,6 @@ export function attachmentFolder(when: Date): string {
 }
 
 /**
- * Characters Windows will not have in a filename, and the control range.
- *
- * Spaces and dashes are deliberately kept: both are ordinary in a name a
- * person chose, and stripping them would quietly rename the file you dropped.
- * The control range is written as escapes rather than as itself — a literal
- * NUL in a source file is what made links.ts read as binary once already.
- */
-const FORBIDDEN = /[<>:"/\\|?*]/g
-
-/**
  * A filename the filesystem will actually take.
  *
  * Everything before the last slash is dropped, so a name that arrives claiming
@@ -703,7 +693,15 @@ const FORBIDDEN = /[<>:"/\\|?*]/g
  *
  * Windows also refuses a name ending in a dot or a space, and gets confused by
  * the reserved device names, so both are dealt with here rather than left to
- * fail as a write error somebody has to diagnose.
+ * fail as a write error somebody has to diagnose. What Windows refuses is
+ * `ILLEGAL_IN_NAMES` and `RESERVED_NAMES` above, the same two lists
+ * `fileNameFor` answers to: one fact about the filesystem, written down once.
+ * What the two do about it differs — a rename you typed keeps its shape and
+ * loses the character, a dropped file simply loses it — and that is a decision
+ * about the gesture rather than about the filesystem.
+ *
+ * Spaces and dashes are deliberately kept: both are ordinary in a name a
+ * person chose, and stripping them would quietly rename the file you dropped.
  */
 export function safeFileName(offered: string): string {
   const base = offered.split(/[/\\]/).pop() ?? ''
@@ -712,16 +710,17 @@ export function safeFileName(offered: string): string {
   // writing that range as itself is what made a source file binary once.
   let printable = ''
   for (const character of base) {
-    if (character.charCodeAt(0) >= 32) printable += character
+    if (character.charCodeAt(0) < 32) continue
+    if (ILLEGAL_IN_NAMES.has(character)) continue
+    printable += character
   }
   const cleaned = printable
-    .replace(FORBIDDEN, '')
     .replace(/\s+/g, ' ')
     .replace(/[. ]+$/, '')
     .trim()
   if (cleaned === '') return ''
   const stem = cleaned.replace(/\.[^.]*$/, '')
-  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(stem)) return `_${cleaned}`
+  if (RESERVED_NAMES.has(stem.toLowerCase())) return `_${cleaned}`
   return cleaned.length > 120 ? cleaned.slice(0, 120) : cleaned
 }
 
