@@ -142,17 +142,6 @@ export function wikiLinkTarget(inner: string): string {
 }
 
 /**
- * A task line as it reads on screen.
- *
- * `[[Weekly review]]` becomes Weekly review and `[[a note|the words]]` becomes
- * the words. The brackets are how you write a link, not something to read, and
- * the task is one line among several — the note itself is one click away.
- *
- * This lives here because both sides need it: Today draws a task with it, and
- * the rules in main compare two tasks by it. Per ARCHITECTURE, a helper moves
- * to shared when it gets a second caller, exactly as `wikiLinkTarget` did.
- */
-/**
  * A day, as YYYY-MM-DD.
  *
  * Local time, not UTC. At eleven at night your daily note should be today's,
@@ -185,6 +174,17 @@ export function sameDay(a: Date, b: Date): boolean {
   )
 }
 
+/**
+ * A task line as it reads on screen.
+ *
+ * `[[Weekly review]]` becomes Weekly review and `[[a note|the words]]` becomes
+ * the words. The brackets are how you write a link, not something to read, and
+ * the task is one line among several — the note itself is one click away.
+ *
+ * This lives here because both sides need it: Today draws a task with it, and
+ * the rules in main compare two tasks by it. Per ARCHITECTURE, a helper moves
+ * to shared when it gets a second caller, exactly as `wikiLinkTarget` did.
+ */
 export function plainTaskText(text: string): string {
   return text.replace(/\[\[([^\]]+)\]\]/g, (_all, inner: string) => {
     const pipe = inner.indexOf('|')
