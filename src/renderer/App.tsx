@@ -29,6 +29,7 @@ import type { GoogleActionKind } from './google-account'
 import { describeGoogleAccount } from './google-account'
 import type { MainView, ViewRequest } from './main-view'
 import { nextView } from './main-view'
+import { EMPTY_TRAIL, canStep, currentPath, stepTo, visit } from './history'
 import { Mail } from './Mail'
 import { Today } from './Today'
 import type { EditorView } from '@codemirror/view'
@@ -121,6 +122,10 @@ export function App(): ReactElement {
   const [unwritten, setUnwritten] = useState<readonly string[]>([])
   // Which of the six things the main area is showing. See MainView.
   const [mainView, setMainView] = useState<MainView>('editor')
+  // Where you have been, in this window, since it opened. Not written down
+  // anywhere: a trail that survived a restart would be a claim about what you
+  // were doing yesterday, which is not what a back button means.
+  const [trail, setTrail] = useState(EMPTY_TRAIL)
   // The colophon's figures. Null until it has been asked for, and null still
   // if main is too old a build to answer.
   const [tally, setTally] = useState<VaultTally | null>(null)
@@ -230,6 +235,11 @@ export function App(): ReactElement {
       setStartLine(line)
       setText(null)
       setSelected(note)
+      // One place records a visit because there is one way in. Arriving where
+      // you already are is a no-op inside `visit`, which is what lets stepping
+      // back open the note it landed on without recording it as a new visit
+      // and destroying the forward branch on the way.
+      setTrail((walked) => visit(walked, note.path))
     },
     [selected],
   )
@@ -243,6 +253,49 @@ export function App(): ReactElement {
     },
     [flush, showNote],
   )
+
+  /**
+   * Is this path still a note? Asked by the trail, which outlives what is in it.
+   *
+   * A note deleted while it is three steps back must not be somewhere the back
+   * button claims it can reach, so the answer comes from the list as it is now
+   * rather than from what was true when you were there.
+   */
+  const noteAt = useCallback(
+    (path: string): VaultNote | undefined => notes.find((entry) => entry.path === path),
+    [notes],
+  )
+
+  /**
+   * Back and forward.
+   *
+   * The trail moves first and the note is opened second, which is the order
+   * that matters: opening it records a visit, and by then the finger is
+   * already on it, so `visit` sees the note it is already pointing at and does
+   * nothing. Going back therefore does not destroy what you can go forward to.
+   */
+  const stepTrail = useCallback(
+    (direction: -1 | 1): void => {
+      const stepped = stepTo(trail, direction, (path) => noteAt(path) !== undefined)
+      if (stepped === null) return
+      const path = currentPath(stepped)
+      const note = path === null ? undefined : noteAt(path)
+      if (note === undefined) return
+      setTrail(stepped)
+      void flush().then(() => {
+        showNote(note)
+      })
+    },
+    [trail, noteAt, flush, showNote],
+  )
+
+  const goBack = useCallback((): void => {
+    stepTrail(-1)
+  }, [stepTrail])
+
+  const goForward = useCallback((): void => {
+    stepTrail(1)
+  }, [stepTrail])
 
   const startRename = useCallback((): void => {
     if (selected === null) return
@@ -693,6 +746,22 @@ export function App(): ReactElement {
     () => [
       { id: 'note.new', label: 'New note', hotkey: { key: 'n', ctrl: true }, run: newNote },
       {
+        // Alt and an arrow, which is what a back button is bound to nearly
+        // everywhere. Ctrl and an arrow belongs to the editor: it moves the
+        // cursor a word at a time, and taking that would be worse than having
+        // no hotkey at all.
+        id: 'note.back',
+        label: 'Back',
+        hotkey: { key: 'arrowleft', alt: true },
+        run: goBack,
+      },
+      {
+        id: 'note.forward',
+        label: 'Forward',
+        hotkey: { key: 'arrowright', alt: true },
+        run: goForward,
+      },
+      {
         id: 'note.daily',
         label: "Today's note",
         hotkey: { key: 'd', ctrl: true },
@@ -831,6 +900,8 @@ export function App(): ReactElement {
     ],
     [
       newNote,
+      goBack,
+      goForward,
       openToday,
       toggleTodayView,
       toggleGraphView,
@@ -1521,6 +1592,12 @@ export function App(): ReactElement {
               onToday: toggleTodayView,
               onMail: toggleMailView,
               onGraph: toggleGraphView,
+            }}
+            trail={{
+              canBack: canStep(trail, -1, (path) => noteAt(path) !== undefined),
+              canForward: canStep(trail, 1, (path) => noteAt(path) !== undefined),
+              onBack: goBack,
+              onForward: goForward,
             }}
             saveState={saveState}
             draft={{ present: hasDraft, onCopy: copyDraft }}

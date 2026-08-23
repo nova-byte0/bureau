@@ -70,8 +70,20 @@ describe('formatHotkey', () => {
     expect(formatHotkey({ key: 'o', ctrl: true })).toBe('Ctrl O')
   })
 
-  it('leaves a named key alone', () => {
-    expect(formatHotkey({ key: 'escape' })).toBe('escape')
+  it('draws an arrow as an arrow, not as its DOM name', () => {
+    // "Alt arrowleft" is not a key anyone has. The config file still says
+    // `alt+arrowleft`, which is the name you can type.
+    expect(formatHotkey({ key: 'arrowleft', alt: true })).toBe('Alt ←')
+    expect(formatHotkey({ key: 'arrowright', alt: true })).toBe('Alt →')
+  })
+
+  it('gives the other named keys the spelling you would read', () => {
+    expect(formatHotkey({ key: 'escape' })).toBe('Esc')
+    expect(formatHotkey({ key: 'enter', ctrl: true })).toBe('Ctrl Enter')
+  })
+
+  it('leaves a key it has no name for alone', () => {
+    expect(formatHotkey({ key: 'f7' })).toBe('f7')
   })
 
   it('names a punctuation key as itself', () => {

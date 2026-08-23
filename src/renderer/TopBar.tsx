@@ -70,6 +70,21 @@ function HamburgerIcon(): ReactElement {
  * Ctrl-G and the palette since M2, which is the mechanism-nobody-can-see
  * mistake sitting in plain sight. Today would have repeated it.
  */
+/**
+ * Back and forward, which is navigation rather than a view.
+ *
+ * Both buttons are always drawn and disabled when there is nowhere to go,
+ * rather than appearing when they become useful: a control that comes and goes
+ * is one you cannot learn the position of, and these are the two you reach for
+ * without looking.
+ */
+export interface TrailControls {
+  readonly canBack: boolean
+  readonly canForward: boolean
+  readonly onBack: () => void
+  readonly onForward: () => void
+}
+
 export interface ViewToggles {
   readonly today: boolean
   readonly mail: boolean
@@ -95,6 +110,7 @@ export function TopBar({
   keys,
   onFormat,
   views,
+  trail,
 }: {
   readonly note: VaultNote | null
   readonly sidebarVisible: boolean
@@ -106,6 +122,7 @@ export function TopBar({
   readonly keys: Readonly<Record<string, string>>
   readonly onFormat: (action: FormatAction) => void
   readonly views: ViewToggles
+  readonly trail: TrailControls
 }): ReactElement {
   return (
     <header className="bar">
@@ -119,6 +136,29 @@ export function TopBar({
       >
         <HamburgerIcon />
       </button>
+
+      <span className="bar__trail">
+        <button
+          type="button"
+          className="tool"
+          disabled={!trail.canBack}
+          aria-label="Back"
+          title={labelWithKey('Back', keys['note.back'])}
+          onClick={trail.onBack}
+        >
+          ‹
+        </button>
+        <button
+          type="button"
+          className="tool"
+          disabled={!trail.canForward}
+          aria-label="Forward"
+          title={labelWithKey('Forward', keys['note.forward'])}
+          onClick={trail.onForward}
+        >
+          ›
+        </button>
+      </span>
 
       {note !== null && (
         <span className="bar__tools">

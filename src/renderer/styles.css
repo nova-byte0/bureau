@@ -437,9 +437,30 @@ body {
   cursor: pointer;
 }
 
-.tool:hover {
+.tool:hover:not(:disabled) {
   background: var(--rule);
   color: var(--ink);
+}
+
+/* Dimmed rather than hidden. Both arrows are always in the same two places,
+   because these are the buttons you reach for without looking, and a control
+   that appears only when it is useful is one you cannot learn the position of. */
+.tool:disabled {
+  color: var(--rule);
+  cursor: default;
+}
+
+/* Where you have been. Left of the formatting tools and right of the notes
+   button, which is the order everything else with a back button uses. */
+.bar__trail {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+}
+
+.bar__trail .tool {
+  font-size: 1rem;
+  line-height: 1;
 }
 
 /* A word rather than a glyph, so it needs room and a rule around it to read

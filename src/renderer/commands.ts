@@ -69,12 +69,29 @@ export function hotkeyMatches(press: KeyPress, hotkey: Hotkey): boolean {
   )
 }
 
+/**
+ * Keys whose name is not what you would want to read in a tooltip.
+ *
+ * `KeyboardEvent.key` calls the left arrow `ArrowLeft`, and "Alt arrowleft" is
+ * not a key anyone has on their keyboard. The arrow itself is, and the config
+ * file still says `alt+arrowleft`, which is the name you can type.
+ */
+const KEY_NAMES: Readonly<Record<string, string>> = {
+  arrowleft: '←',
+  arrowright: '→',
+  arrowup: '↑',
+  arrowdown: '↓',
+  escape: 'Esc',
+  enter: 'Enter',
+}
+
 export function formatHotkey(hotkey: Hotkey): string {
   const parts: string[] = []
   if (hotkey.ctrl === true) parts.push('Ctrl')
   if (hotkey.shift === true) parts.push('Shift')
   if (hotkey.alt === true) parts.push('Alt')
-  parts.push(hotkey.key.length === 1 ? hotkey.key.toUpperCase() : hotkey.key)
+  const key = hotkey.key.toLowerCase()
+  parts.push(KEY_NAMES[key] ?? (key.length === 1 ? key.toUpperCase() : hotkey.key))
   return parts.join(' ')
 }
 
