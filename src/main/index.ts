@@ -53,6 +53,8 @@ import { NOTHING_SEEN, flags, fresh } from './flags'
 import {
   DAILY_TASK_DAYS,
   noteParents,
+  openTaskLines,
+  previousDaily,
   notesClaiming,
   notesWithTag,
   recentDailyTasks,
@@ -1221,7 +1223,14 @@ function registerHandlers(): void {
     const vaultPath = currentConfig?.vaultPath
     if (vaultPath === undefined || vaultPath === null) return null
 
-    const made = await openDailyNote(vaultPath, new Date())
+    // What yesterday left open, from the index rather than from disk: it is
+    // already parsed, and the note being carried from is one we indexed when
+    // it was written.
+    const today = isoDate(new Date())
+    const before = previousDaily(noteIndex, today)
+    const carried = before === null ? [] : openTaskLines(before)
+
+    const made = await openDailyNote(vaultPath, new Date(), carried)
     if (made === null) return null
 
     // Both files were written by us, so the watcher will ignore its own echo

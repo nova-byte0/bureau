@@ -269,3 +269,47 @@ export function noteParents(
 
   return named
 }
+
+/**
+ * The daily note before this one, whichever day that was.
+ *
+ * Not "yesterday": you do not write every day, and a Monday that reached back
+ * only to Sunday would drop everything from Friday. The most recent one before
+ * today is the one you were last looking at, which is what carrying forward
+ * means.
+ */
+export function previousDaily(
+  index: ReadonlyMap<string, IndexedNote>,
+  before: string,
+): IndexedNote | null {
+  let latest: { readonly note: IndexedNote; readonly date: string } | null = null
+  for (const note of index.values()) {
+    const date = dailyNoteDate(note.relativePath)
+    if (date === null || date >= before) continue
+    if (latest !== null && date <= latest.date) continue
+    latest = { note, date }
+  }
+  return latest?.note ?? null
+}
+
+/**
+ * The unfinished tasks of a note, exactly as they are written.
+ *
+ * Taken from the note's own lines rather than rebuilt from the parsed text, so
+ * indentation, a nested list, a `#tag` or a `[[link]]` inside the task all
+ * survive the trip. What you wrote is what moves.
+ *
+ * The blank `- [ ] ` the template leaves for you to type into is skipped, or
+ * every day would inherit a row of nothing from the day before.
+ */
+export function openTaskLines(note: IndexedNote): readonly string[] {
+  const lines = note.text.split(/\r?\n/)
+  const carried: string[] = []
+  for (const task of note.parsed.tasks) {
+    if (task.done) continue
+    if (task.text.trim() === '') continue
+    const line = lines[task.line - 1]
+    if (line !== undefined && line.trim() !== '') carried.push(line)
+  }
+  return carried
+}

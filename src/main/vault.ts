@@ -408,6 +408,31 @@ export function fillTemplate(template: string, date: string): string {
 }
 
 /**
+ * Today's note with yesterday's unfinished work already in it.
+ *
+ * Appended rather than woven in: the template is yours and this does not get
+ * to decide where in it anything goes. They land at the end, in the order you
+ * wrote them, which is the order you were thinking about them.
+ *
+ * The text of each task is carried unchanged, so the observation that counts
+ * how many days a task has been written on still groups them. What that
+ * number means does change — it was evidence you kept re-typing something,
+ * and it is now the age of a task that keeps surviving the night — but it is
+ * still a true sentence about a real count.
+ *
+ * Nothing is carried when there is nothing to carry: an empty list leaves the
+ * note exactly as the template made it.
+ */
+export function withCarried(text: string, carried: readonly string[]): string {
+  if (carried.length === 0) return text
+  // Trailing blank lines go; a trailing space does not. The starter template
+  // ends with `- [ ] ` for you to type into, and eating that space would be
+  // this feature quietly editing your template on the way past.
+  const body = text.replace(/\n+$/, '')
+  return [body, '', ...carried, ''].join('\n')
+}
+
+/**
  * Today's note, made from the template if it does not exist yet.
  *
  * Opening it twice on the same day opens the same note; this never overwrites
@@ -420,6 +445,8 @@ export function fillTemplate(template: string, date: string): string {
 export async function openDailyNote(
   vaultPath: string,
   when: Date,
+  /** Unfinished lines from the last daily note, carried into this one. */
+  carried: readonly string[] = [],
 ): Promise<{ notePath: string; templatePath: string } | null> {
   const date = isoDate(when)
   const notePath = join(vaultPath, 'daily', `${date}${MARKDOWN}`)
@@ -441,7 +468,7 @@ export async function openDailyNote(
 
   try {
     await mkdir(dirname(notePath), { recursive: true })
-    await writeNote(notePath, fillTemplate(template, date))
+    await writeNote(notePath, withCarried(fillTemplate(template, date), carried))
   } catch {
     return null
   }

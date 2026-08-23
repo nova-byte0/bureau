@@ -1,7 +1,11 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { parseNote } from './parse'
+import { withCarried } from './vault'
 import {
   dailyNoteDate,
+  openTaskLines,
+  previousDaily,
   notesClaiming,
   notesWithTag,
   recentDailyTasks,
@@ -467,5 +471,102 @@ describe('notesClaiming', () => {
 
   it('finds nothing in an empty vault', () => {
     expect(notesClaiming(indexOf(), 'event')).toEqual({})
+  })
+})
+
+/**
+ * A daily note built the way the app builds one: real text through the real
+ * parser. The `daily` above hands its tasks in ready-made; these rules read
+ * the ones the parser finds, and the line each was written on.
+ */
+function dailyFile(date: string, ...lines: string[]): [string, IndexedNote] {
+  const relativePath = `daily/${date}.md`
+  const path = join(VAULT, ...relativePath.split('/'))
+  const text = lines.join('\n')
+  return [path, { path, relativePath, text, parsed: parseNote(text, relativePath) }]
+}
+
+describe('carrying yesterday forward', () => {
+  describe('finding the day before', () => {
+    it('is null in a vault with no daily notes', () => {
+      expect(previousDaily(indexOf(note('Ideas.md', '- [ ] something')), '2026-03-25')).toBeNull()
+    })
+
+    it('finds yesterday', () => {
+      const index = indexOf(dailyFile('2026-03-24', '- [ ] a'), dailyFile('2026-03-20', '- [ ] b'))
+      expect(previousDaily(index, '2026-03-25')?.relativePath).toBe('daily/2026-03-24.md')
+    })
+
+    it('reaches back past the days you did not write', () => {
+      // A Monday that only looked at Sunday would drop everything from Friday.
+      const index = indexOf(
+        dailyFile('2026-03-20', '- [ ] friday'),
+        dailyFile('2026-03-10', '- [ ] older'),
+      )
+      expect(previousDaily(index, '2026-03-23')?.relativePath).toBe('daily/2026-03-20.md')
+    })
+
+    it('never offers today itself, or a note from the future', () => {
+      const index = indexOf(
+        dailyFile('2026-03-25', '- [ ] today'),
+        dailyFile('2026-03-26', '- [ ] ahead'),
+      )
+      expect(previousDaily(index, '2026-03-25')).toBeNull()
+    })
+  })
+
+  describe('what gets carried', () => {
+    it('takes the unfinished ones', () => {
+      const [, yesterday] = dailyFile(
+        '2026-03-24',
+        '# Monday',
+        '',
+        '- [ ] ring the bank',
+        '- [x] post it',
+      )
+      expect(openTaskLines(yesterday)).toEqual(['- [ ] ring the bank'])
+    })
+
+    it('leaves the blank one the template writes for you', () => {
+      const [, yesterday] = dailyFile('2026-03-24', '# Monday', '', '- [ ] ', '- [ ] real one')
+      expect(openTaskLines(yesterday)).toEqual(['- [ ] real one'])
+    })
+
+    it('carries the line exactly, not a tidied version of it', () => {
+      // Indentation, a tag and a link all survive, because what moves is the
+      // line you wrote rather than something rebuilt from its parts.
+      const [, yesterday] = dailyFile(
+        '2026-03-24',
+        '- [ ] parent',
+        '  - [ ] child #urgent [[Ideas]]',
+      )
+      expect(openTaskLines(yesterday)).toEqual(['- [ ] parent', '  - [ ] child #urgent [[Ideas]]'])
+    })
+
+    it('has nothing to say about a day with nothing open', () => {
+      const [, yesterday] = dailyFile('2026-03-24', '# Monday', '', 'Just prose.')
+      expect(openTaskLines(yesterday)).toEqual([])
+    })
+  })
+
+  describe('putting them in today', () => {
+    it('leaves the note alone when there is nothing to carry', () => {
+      expect(withCarried('# 2026-03-25\n\n- [ ] \n', [])).toBe('# 2026-03-25\n\n- [ ] \n')
+    })
+
+    it('appends them after the template, in the order they were written', () => {
+      expect(withCarried('# 2026-03-25\n\n- [ ] \n', ['- [ ] a', '- [ ] b'])).toBe(
+        '# 2026-03-25\n\n- [ ] \n\n- [ ] a\n- [ ] b\n',
+      )
+    })
+
+    it('does not stack blank lines when the template ends in several', () => {
+      expect(withCarried('# 2026-03-25\n\n\n\n', ['- [ ] a'])).toBe('# 2026-03-25\n\n- [ ] a\n')
+    })
+
+    it('keeps the template above them, whatever the template is', () => {
+      const template = '---\nkind: daily\n---\n\n# 2026-03-25\n\n## Morning\n'
+      expect(withCarried(template, ['- [ ] a']).startsWith(template.trimEnd())).toBe(true)
+    })
   })
 })
