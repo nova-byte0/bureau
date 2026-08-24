@@ -20,6 +20,7 @@ import type {
   AppPaths,
   CalendarEvent,
   GoogleStatus,
+  Heading,
   MailConversation,
   MailInbox,
   MailThread,
@@ -1029,6 +1030,11 @@ function registerHandlers(): void {
       if (note === undefined) return []
       return [{ path: note.path, relativePath: note.relativePath, title: note.parsed.title }]
     })
+  })
+
+  ipcMain.handle('note:outline', (_event, notePath: unknown): readonly Heading[] => {
+    if (typeof notePath !== 'string') return []
+    return noteIndex.get(notePath)?.parsed.headings ?? []
   })
 
   ipcMain.handle('note:for-event', async (_event, value: unknown): Promise<VaultNote | null> => {

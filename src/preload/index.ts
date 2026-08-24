@@ -6,6 +6,7 @@ import type {
   BureauApi,
   CalendarEvent,
   GoogleStatus,
+  Heading,
   MailConversation,
   MailInbox,
   MailThread,
@@ -49,6 +50,9 @@ const bureau: BureauApi = {
 
   getBacklinks: (path: string): Promise<readonly VaultNote[]> =>
     ipcRenderer.invoke('note:backlinks', path) as Promise<readonly VaultNote[]>,
+
+  getOutline: (path: string): Promise<readonly Heading[]> =>
+    ipcRenderer.invoke('note:outline', path) as Promise<readonly Heading[]>,
 
   search: (query: string): Promise<readonly SearchResult[]> =>
     ipcRenderer.invoke('vault:search', query) as Promise<readonly SearchResult[]>,

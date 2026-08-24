@@ -3,6 +3,7 @@ import type { ReactElement } from 'react'
 import type {
   AppConfig,
   GoogleStatus,
+  Heading,
   MailConversation,
   MailInbox,
   MailThread,
@@ -58,6 +59,7 @@ import { TopBar } from './TopBar'
 import { Backlinks } from './panels/Backlinks'
 import { Colophon } from './Colophon'
 import { Noticed } from './panels/Noticed'
+import { Outline } from './panels/Outline'
 import { Overlay } from './overlays/Overlay'
 
 type OpenOverlay = 'palette' | 'switcher' | 'search' | null
@@ -114,6 +116,8 @@ export function App(): ReactElement {
   const [tally, setTally] = useState<VaultTally | null>(null)
 
   const [noticed, setNoticed] = useState<readonly Flag[]>([])
+  const [outline, setOutline] = useState<readonly Heading[]>([])
+  const [savedToken, setSavedToken] = useState(0)
   const [googleStatus, setGoogleStatus] = useState<GoogleStatus>({ state: 'disconnected' })
   const [connecting, setConnecting] = useState(false)
   const [today, setToday] = useState<TodayEvents | null>(null)
@@ -149,6 +153,7 @@ export function App(): ReactElement {
     const written = await window.bureau.writeNote(outstanding.path, outstanding.text)
     setSaveState(written ? 'clean' : 'failed')
     setHasDraft(draftIn(outstanding.text) !== null)
+    if (written) setSavedToken((token) => token + 1)
     if (written) setEditedAt(await window.bureau.noteEditedAt(outstanding.path).catch(() => null))
   }, [])
 
@@ -846,6 +851,19 @@ export function App(): ReactElement {
   }, [selected, notes])
 
   useEffect(() => {
+    if (selected === null) return
+    let cancelled = false
+    const load = async (): Promise<void> => {
+      const found = await window.bureau.getOutline(selected.path)
+      if (!cancelled) setOutline(found)
+    }
+    void load()
+    return () => {
+      cancelled = true
+    }
+  }, [selected, notes, savedToken])
+
+  useEffect(() => {
     let cancelled = false
     const load = async (): Promise<void> => {
       try {
@@ -1338,13 +1356,24 @@ export function App(): ReactElement {
             <section className="main">{mainArea()}</section>
 
             {/*
-              One column, two things in it. The panel is drawn when it has
-              something to say: flags are about the vault and stand alone,
-              backlinks need a note to be about.
+              One column, three things in it. The panel is drawn when it has
+              something to say: flags are about the vault and stand alone, the
+              outline and the backlinks need a note to be about.
             */}
             {config.backlinksVisible && (noticed.length > 0 || selected !== null) && (
-              <aside className="panel" aria-label="Worth noticing, and what links here">
+              <aside
+                className="panel"
+                aria-label="Worth noticing, this note's headings, and what links here"
+              >
                 <Noticed flags={noticed} onOpen={openAt} />
+                {selected !== null && (
+                  <Outline
+                    headings={outline}
+                    onJump={(line) => {
+                      openAt(selected.path, line)
+                    }}
+                  />
+                )}
                 {selected !== null && <Backlinks notes={backlinks} onSelect={selectNote} />}
               </aside>
             )}

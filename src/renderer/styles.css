@@ -1774,3 +1774,27 @@ button.flag:focus-visible {
 .flag--inert {
   color: var(--ink-quiet);
 }
+
+.outline {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0.3rem 0.5rem;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.outline:hover,
+.outline:focus-visible {
+  background: var(--card);
+  color: var(--ink-bright);
+}

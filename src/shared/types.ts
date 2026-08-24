@@ -309,6 +309,7 @@ export interface BureauApi {
   readonly setSidebarVisible: (visible: boolean) => Promise<void>
   readonly setBacklinksVisible: (visible: boolean) => Promise<void>
   readonly getBacklinks: (path: string) => Promise<readonly VaultNote[]>
+  readonly getOutline: (path: string) => Promise<readonly Heading[]>
   readonly search: (query: string) => Promise<readonly SearchResult[]>
   readonly getTags: () => Promise<readonly TagCount[]>
   readonly getTagged: (tag: string) => Promise<readonly VaultNote[]>
