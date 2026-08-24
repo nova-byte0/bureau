@@ -1,10 +1,6 @@
 import type { ReactElement } from 'react'
 import icon from '../../resources/bureau-icon.svg'
 
-/**
- * First run. A suggestion with one button, not an empty picker — capture
- * everything cannot begin with a filesystem decision.
- */
 export function FirstRun({
   suggested,
   onAccept,

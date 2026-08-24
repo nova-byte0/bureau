@@ -3,15 +3,6 @@ import icon from '../../resources/bureau-icon.svg'
 import type { VaultTally } from '../shared/types'
 import { EPIGRAPH, figures } from './colophon-lines'
 
-/**
- * The drawer at the back of the bureau.
- *
- * Reached by typing its name into the palette and no other way — the one
- * deliberate exception to the rule that a mechanism nobody can see is not a
- * feature, and the only place in the app where being hard to find is the
- * point. Everything on it is either a quotation or a number counted from the
- * index a moment ago; it stores nothing and it changes nothing.
- */
 export function Colophon({
   tally,
   onClose,

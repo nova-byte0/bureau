@@ -1,13 +1,6 @@
 import type { ReactElement } from 'react'
 import type { TagCount } from '../shared/types'
 
-/**
- * Every tag in the vault, most used first.
- *
- * Nothing here was created. A tag exists because you wrote one in a note, and
- * stops existing when you stop writing it — there is nothing to rename, delete
- * or keep in step, because this is read back out of the notes every time.
- */
 export function TagList({
   tags,
   onPick,

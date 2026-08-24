@@ -2,13 +2,6 @@ import type { ReactElement, ReactNode } from 'react'
 import { labelWithKey } from './commands'
 import icon from '../../resources/bureau-icon.svg'
 
-/**
- * The left column, and what it is currently showing.
- *
- * Four ways of looking at the same vault rather than four surfaces: what is
- * there, what says a word, what is tagged, and what has been referred to but
- * never written. They are all lists, so they share a column.
- */
 export type SidebarMode = 'notes' | 'search' | 'tags' | 'unwritten'
 
 const MODES: readonly { readonly mode: SidebarMode; readonly label: string }[] = [
@@ -30,10 +23,8 @@ export function Sidebar({
   readonly mode: SidebarMode
   readonly onMode: (mode: SidebarMode) => void
   readonly onNewNote: () => void
-  /** Today's note, which had a key and a palette entry and no way to see it. */
   readonly onDailyNote: () => void
   readonly onSettings: () => void
-  /** Every command's key as it reads now, by id, so no tooltip can lie. */
   readonly keys: Readonly<Record<string, string>>
   readonly children: ReactNode
 }): ReactElement {

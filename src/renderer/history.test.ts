@@ -25,8 +25,6 @@ describe('recording where you have been', () => {
   })
 
   it('does record returning to a note you left', () => {
-    // Not the same as re-opening the note you are in: you went away and came
-    // back, and back should take you to where you were in between.
     const trail = walk(['A', 'B', 'A'])
     expect(trail.paths).toEqual(['A', 'B', 'A'])
   })
@@ -89,9 +87,6 @@ describe('notes deleted since you were there', () => {
   })
 
   it('leaves the deleted note in the trail rather than pruning it', () => {
-    // The trail is a record of where you went. A note that comes back — undone
-    // in the Recycle Bin, or rewritten under the same name — is reachable again
-    // without the trail having quietly rewritten your history in the meantime.
     const trail = walk(['A', 'B', 'C'])
     const back = stepTo(trail, -1, gone('B')) as Trail
     expect(back.paths).toEqual(['A', 'B', 'C'])

@@ -10,7 +10,6 @@ import {
   todaySummary,
 } from './today-rows'
 
-/** Local times, so the tests mean the same thing wherever they run. */
 function at(hour: number, minute = 0): Date {
   return new Date(2026, 7, 21, hour, minute)
 }
@@ -192,7 +191,6 @@ describe('taskDayLabel', () => {
   })
 
   it('names the weekday for anything older', () => {
-    // 17 August 2026 was a Monday.
     expect(taskDayLabel('2026-08-17', '2026-08-21')).toBe(
       new Date(2026, 7, 17).toLocaleDateString([], { weekday: 'long' }),
     )

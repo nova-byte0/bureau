@@ -25,14 +25,12 @@ import {
   mailRefusal,
 } from './gmail'
 
-/** Invented, like every fixture in this repo. */
 const ME = 'you@example.com'
 
 function header(name: string, value: string): { name: string; value: string } {
   return { name, value }
 }
 
-/** A Gmail message as the metadata format returns one. */
 function message(options: {
   readonly id?: string
   readonly from?: string
@@ -337,9 +335,6 @@ describe('sortThreads', () => {
   })
 })
 
-/* ---- reading one thread -------------------------------------------------- */
-
-/** Gmail hands bodies over base64url encoded, so fixtures have to as well. */
 function encoded(text: string): string {
   return Buffer.from(text, 'utf8').toString('base64url')
 }
@@ -348,7 +343,6 @@ function textPart(mimeType: string, text: string): unknown {
   return { mimeType, body: { data: encoded(text), size: text.length } }
 }
 
-/** A message as `format=full` returns one, body and all. */
 function fullMessage(options: {
   readonly id?: string
   readonly from?: string

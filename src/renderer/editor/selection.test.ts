@@ -2,7 +2,6 @@ import { EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
 import { touchesSelection } from './selection'
 
-/** A document with the cursor, or a range, put where the test wants it. */
 function stateWith(doc: string, anchor: number, head = anchor): EditorState {
   return EditorState.create({ doc, selection: { anchor, head } })
 }

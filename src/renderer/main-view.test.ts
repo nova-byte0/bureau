@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { MainView, ScreenView, ViewRequest } from './main-view'
 import { nextView } from './main-view'
 
-/** Every value of `MainView`, so a test can be asked about all of them at once. */
 const VIEWS: readonly MainView[] = ['editor', 'today', 'mail', 'graph', 'settings', 'colophon']
 const SCREENS: readonly ScreenView[] = ['today', 'mail', 'graph', 'settings', 'colophon']
 const TOGGLED: readonly ScreenView[] = ['today', 'mail', 'graph', 'settings']
@@ -15,8 +14,6 @@ describe('opening a note', () => {
   })
 
   it('is the case the five booleans got wrong', () => {
-    // Clicking a note in the sidebar while a screen was open set the note and
-    // left the screen in front of it, so nothing appeared to happen.
     expect(nextView('settings', note).view).toBe('editor')
   })
 
@@ -72,9 +69,6 @@ describe('what each screen costs to open', () => {
   })
 
   it('every screen has an answer, so adding one cannot silently fetch nothing', () => {
-    // The record this reads is typed by ScreenView, so a new screen will not
-    // compile without an entry. This is the other half: that the entry is
-    // reached, for every screen, by the way in that the app actually uses.
     const reached = SCREENS.map((screen) => nextView('editor', { kind: 'open', view: screen }))
     expect(reached.map((change) => change.view)).toEqual(SCREENS)
   })
@@ -82,7 +76,6 @@ describe('what each screen costs to open', () => {
 
 describe('opening rather than toggling', () => {
   it('the colophon opens again when it is already open', () => {
-    // The only way in is to type its name, so typing it again means you want it.
     expect(nextView('colophon', { kind: 'open', view: 'colophon' }).view).toBe('colophon')
   })
 

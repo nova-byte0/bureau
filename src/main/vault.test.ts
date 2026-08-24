@@ -178,7 +178,6 @@ describe('isInsideVault', () => {
   })
 
   it('rejects a sibling folder that merely shares a prefix', () => {
-    // The classic off-by-a-string-compare: BureauOther is not inside Bureau.
     expect(isInsideVault(vault, join(tmpdir(), 'bureau-guard', 'BureauOther', 'Note.md'))).toBe(
       false,
     )
@@ -385,8 +384,6 @@ describe('watchVault', () => {
         removed.push(notePath)
       },
     })
-    // chokidar does its own first scan before it reports anything. Writing a
-    // file before that finishes is a race the test would lose intermittently.
     await new Promise<void>((resolve) =>
       started.once('ready', () => {
         resolve()
@@ -620,7 +617,6 @@ describe('renameNote', () => {
         '..' + String.fromCharCode(92) + '..' + String.fromCharCode(92) + 'escaped',
       ),
     ).not.toBeNull()
-    // The separators were stripped, so it stayed put under a flattened name.
     expect(await readdir(vault)).toEqual(['.. .. escaped.md'])
   })
 
@@ -1023,18 +1019,12 @@ describe('withFrontmatterKey', () => {
   })
 
   it('does not turn an opening rule that is not frontmatter into one', () => {
-    // A horizontal rule at the top of a note, never closed. Parsing agrees it
-    // is not frontmatter, so writing must not pretend it is.
     const note = lines('---', '', 'Just a rule and some text.')
     const updated = withFrontmatterKey(note, 'parent', 'Trip')
     expect(parseNote(updated, 'Untitled').frontmatter?.['parent']).toBe('Trip')
   })
 })
 
-/**
- * Attachments: the pure half. Nothing here writes a file — where a dropped
- * image goes, what it ends up called, and how a note refers to it afterwards.
- */
 describe('where an attachment goes', () => {
   it('is filed by the year it arrived in', () => {
     expect(attachmentFolder(new Date(2026, 7, 23))).toBe('attachments/2026')
@@ -1054,8 +1044,6 @@ describe('what an attachment is called', () => {
   })
 
   it('names a pasted screenshot after the moment instead', () => {
-    // Chromium calls every pasted image image.png, so keeping that name would
-    // make every screenshot collide with every other one.
     expect(attachmentName('image.png', when)).toBe('2026-08-23 004512.png')
     expect(attachmentName('', when)).toBe('2026-08-23 004512.png')
   })
@@ -1073,17 +1061,11 @@ describe('what an attachment is called', () => {
     expect(safeFileName('bad<>name?.png')).toBe('badname.png')
   })
 
-  // The same list `fileNameFor` answers to, which is the point of it being one
-  // list: a character either process refuses is a character both refuse, and a
-  // test that names them all is what stops the two drifting apart again.
   it('drops every one of them, not just the ones a regex remembered', () => {
     for (const character of ['<', '>', ':', '"', '|', '?', '*']) {
       expect(safeFileName(`a${character}b.png`)).toBe('ab.png')
       expect(fileNameFor(`a${character}b`)).toBe('a b.md')
     }
-    // The two separators are the exception, and only for a filename: the tail
-    // after the last one is the name, which is what stops a path walking out
-    // of the folder it is being written into.
     for (const separator of ['/', String.fromCharCode(92)]) {
       expect(safeFileName(`a${separator}b.png`)).toBe('b.png')
       expect(fileNameFor(`a${separator}b`)).toBe('a b.md')
@@ -1108,7 +1090,6 @@ describe('how a note refers to an attachment', () => {
   })
 
   it('climbs out of the folder the note is in', () => {
-    // A daily note lives in daily/, and markdown resolves relative to the file.
     expect(attachmentLink('daily/2026-08-23.md', 'attachments/2026/a.png')).toBe(
       '../attachments/2026/a.png',
     )
@@ -1139,7 +1120,6 @@ describe('the markdown an attachment becomes', () => {
   })
 
   it('wraps a path with a space in it, or it is not a link at all', () => {
-    // A screenshot named after the moment has a space in it every time.
     expect(
       attachmentMarkdown('2026-08-23 004512.png', 'attachments/2026/2026-08-23 004512.png'),
     ).toBe('![2026-08-23 004512.png](<attachments/2026/2026-08-23 004512.png>)')
@@ -1204,8 +1184,6 @@ describe('storing an attachment', () => {
   })
 
   it('still keeps a file whose name had nothing usable in it', async () => {
-    // Losing the file to save you from its name would be the worse answer, so
-    // it falls through to the timestamp exactly as a pasted screenshot does.
     expect(await storeAttachment(vault, '???', bytes('one'), when)).toBe(
       'attachments/2026/2026-08-23 004512.png',
     )

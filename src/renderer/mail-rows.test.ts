@@ -15,7 +15,6 @@ import {
   threadSummary,
 } from './mail-rows'
 
-/** Local times, so the tests mean the same thing wherever they run. */
 function at(day: number, hour = 9, minute = 0): Date {
   return new Date(2026, 7, day, hour, minute)
 }
@@ -117,8 +116,6 @@ describe('mailSummary', () => {
     expect(mailSummary(rowsOf(3))).toBe('3 threads are waiting on a reply.')
   })
 })
-
-/* ---- reading one thread -------------------------------------------------- */
 
 function message(partial: Partial<ThreadMessage> & { readonly id: string }): ThreadMessage {
   return {

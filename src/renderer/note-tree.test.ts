@@ -2,13 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { VaultNote } from '../shared/types'
 import { noteTree, resolveParents, wouldLoop } from './note-tree'
 
-/**
- * Nesting is derived from what the notes say, so every way derived data can be
- * wrong is a way a note can vanish from the only list that shows it: a parent
- * that was deleted, a parent that is really a child, two notes that name each
- * other. None of those throw. All of them would hide a note.
- */
-
 function note(title: string): VaultNote {
   return { path: `C:/vault/${title}.md`, relativePath: `${title}.md`, title }
 }
@@ -20,7 +13,6 @@ const shopping = note('Shopping')
 
 const NOTES = [trip, flights, hotels, shopping]
 
-/** What main sends: every name a link could be written as, lowercased. */
 const TARGETS: Readonly<Record<string, string>> = Object.fromEntries(
   NOTES.map((each) => [each.title.toLowerCase(), each.path]),
 )
@@ -102,8 +94,6 @@ describe('noteTree', () => {
     const parents = { [flights.path]: 'Hotels', [hotels.path]: 'Flights' }
     const rows = noteTree(NOTES, parents, TARGETS)
     expect(rows).toHaveLength(NOTES.length)
-    // One of the two keeps its parent and the other goes back to the top;
-    // which one does not matter, that neither disappears does.
     expect(rows.filter((row) => row.depth === 0).length).toBeGreaterThanOrEqual(3)
   })
 

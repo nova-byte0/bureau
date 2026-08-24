@@ -15,23 +15,16 @@ import {
   urlAt,
 } from './live-preview'
 
-/**
- * These run without a browser. An EditorState parses markdown perfectly well on
- * its own, so the rule that actually matters — the line you are on shows its
- * raw syntax, every other line shows the result — can be checked as data.
- */
 function stateFor(doc: string, cursor = 0): EditorState {
   const state = EditorState.create({
     doc,
     selection: { anchor: cursor },
     extensions: [markdown({ base: markdownLanguage })],
   })
-  // Force a full parse; otherwise the tree may still be empty for a fresh state.
   ensureSyntaxTree(state, doc.length, 5000)
   return state
 }
 
-/** The document ranges that are replaced (hidden or swapped for a widget). */
 function replaced(doc: string, cursor = 0): { from: number; to: number; text: string }[] {
   const state = stateFor(doc, cursor)
   return decorationsFor(state, 0, doc.length)
@@ -46,14 +39,12 @@ function replaced(doc: string, cursor = 0): { from: number; to: number; text: st
     }))
 }
 
-/** The text of what the block decorations replace, in document order. */
 function blocksIn(doc: string, cursor = 0): string[] {
   return blockDecorationsFor(stateFor(doc, cursor))
     .filter((range) => range.from !== range.to)
     .map((range) => doc.slice(range.from, range.to))
 }
 
-/** The CSS classes applied as line decorations, in document order. */
 function lineClasses(doc: string, cursor = 0): string[] {
   const state = stateFor(doc, cursor)
   return decorationsFor(state, 0, doc.length)
@@ -63,7 +54,6 @@ function lineClasses(doc: string, cursor = 0): string[] {
 
 describe('hiding syntax off the cursor line', () => {
   it('hides the hashes and the space after them', () => {
-    // Cursor parked on line 3, well away from the heading.
     const doc = '# Title\n\nprose'
     expect(replaced(doc, doc.length).map((range) => range.text)).toEqual(['# '])
   })
@@ -78,20 +68,16 @@ describe('hiding syntax off the cursor line', () => {
   })
 
   it('reveals emphasis markers when the cursor is inside them', () => {
-    // Cursor within the word "bold" itself.
     expect(replaced('some **bold** text\n\nelsewhere', 9)).toEqual([])
   })
 
   it('keeps them hidden when the cursor is elsewhere on the same line', () => {
-    // The whole point of revealing per element rather than per line: editing
-    // one word must not un-render every other bold word beside it.
     const doc = 'some **bold** text\n\nelsewhere'
     expect(replaced(doc, 2).map((range) => range.text)).toEqual(['**', '**'])
   })
 
   it('reveals only the emphasis being edited, not its neighbours', () => {
     const doc = '**one** and **two**\n\nelsewhere'
-    // Cursor inside "two"; the markers around "one" stay hidden.
     expect(replaced(doc, 15).map((range) => range.text)).toEqual(['**', '**'])
   })
 
@@ -201,7 +187,6 @@ describe('block decorations', () => {
 describe('urlAt', () => {
   it('finds the url behind link text', () => {
     const doc = 'see [the docs](http://example.invalid/page) now'
-    // Position inside "the docs".
     expect(urlAt(stateFor(doc), 8)).toBe('http://example.invalid/page')
   })
 
@@ -236,7 +221,6 @@ describe('the checkbox widget', () => {
     const widget = decorationsFor(state, 0, doc.length).find(
       (range) => range.value.spec.widget !== undefined,
     )
-    // Exactly the "[ ]", not the bullet before it.
     expect(widget?.value.spec.widget).toMatchObject({ done: false, from: 2, to: 5 })
     expect(doc.slice(2, 5)).toBe('[ ]')
   })
@@ -320,8 +304,6 @@ describe('frontmatter, once you are not in it', () => {
 
   it('is hidden while you are writing somewhere else', () => {
     const away = note.indexOf('text')
-    // Hiding it replaces whole lines, which makes it a block decoration, so it
-    // sits with the others that change the height of the document.
     expect(blocksIn(note, away)).toContain(['---', "event: 'google:abc'", '---'].join('\n'))
   })
 
@@ -336,7 +318,6 @@ describe('frontmatter, once you are not in it', () => {
 
   it('leaves the rest of the note decorated as usual', () => {
     const away = note.indexOf('text')
-    // The heading's `# ` is still hidden, which is the ordinary rule at work.
     expect(replaced(note, away).map((range) => range.text)).toContain('# ')
   })
 })
@@ -415,7 +396,6 @@ describe('editedAnchor', () => {
   })
 })
 
-/** A state that knows when the file was saved, as the real editor always does. */
 function stateWithEdited(doc: string, cursor: number, editedAt: number | null): EditorState {
   const state = EditorState.create({
     doc,
@@ -427,23 +407,7 @@ function stateWithEdited(doc: string, cursor: number, editedAt: number | null): 
 }
 
 describe('what may come from the view plugin', () => {
-  /**
-   * The rule CodeMirror enforces by throwing.
-   *
-   * A view plugin is handed only the range that is on screen, so a decoration
-   * that changes the height of the document would move the very lines that
-   * range was measured from. Two kinds do that: a block widget or replacement,
-   * and a replacement that swallows a line break.
-   *
-   * The throw lands in the middle of a DOM update, and the next thing that
-   * would have run is the code that works out where the caret goes — so the
-   * caret stops moving while the words keep appearing. That is how this was
-   * found, and it is why this test exists rather than a comment.
-   */
   function offenders(doc: string, cursor: number): string[] {
-    // With an edited time, because the real editor always has one by the time
-    // you are typing: the widget that draws it is the block decoration that
-    // every note gets, frontmatter or not.
     const state = stateWithEdited(doc, cursor, 1_700_000_000_000)
     const broken: string[] = []
     for (const range of decorationsFor(state, 0, doc.length)) {
@@ -482,8 +446,6 @@ describe('what may come from the view plugin', () => {
   ].join('\n')
 
   it('gives out nothing that changes the height of the document', () => {
-    // Every cursor position, because which decorations exist depends on where
-    // the cursor is, and the crash only needed one of them to be wrong.
     for (let cursor = 0; cursor <= note.length; cursor += 1) {
       expect(offenders(note, cursor)).toEqual([])
     }
@@ -495,7 +457,6 @@ describe('what may come from the view plugin', () => {
 })
 
 describe('the decorations that change the height of the document', () => {
-  /** The widgets, as the labels they draw. */
   function widgets(doc: string, cursor: number, editedAt: number | null): number[] {
     return blockDecorationsFor(stateWithEdited(doc, cursor, editedAt))
       .filter((range) => range.from === range.to)
@@ -533,15 +494,6 @@ describe('the decorations that change the height of the document', () => {
 })
 
 describe('an address written on its own', () => {
-  /**
-   * Found by looking at a note rather than at a test: the reply heading of a
-   * draft ends in an email address, and on screen it ended in nothing.
-   *
-   * Both a bare address and the target of `[text](url)` arrive as a `URL`
-   * node. Hiding the second leaves the words behind; hiding the first leaves
-   * an empty space where something you typed used to be. This had been true of
-   * every bare link in every note since live preview shipped.
-   */
   const away = (doc: string): string[] =>
     replaced(`${doc}\nelsewhere`, doc.length + 5).map((r) => r.text)
 
@@ -567,10 +519,6 @@ describe('an address written on its own', () => {
   })
 })
 
-/**
- * A picture in a note. The state needs to know which note, because the link is
- * written relative to it — that is what `noteField` carries.
- */
 function stateWithNote(doc: string, note: string, cursor = 0): EditorState {
   const state = EditorState.create({
     doc,
@@ -605,9 +553,6 @@ describe('the pictures a note draws', () => {
   })
 
   it('will not draw one in the middle of a sentence', () => {
-    // Deliberate: a block decoration has to cover whole lines, and an inline
-    // widget whose height the editor has not accounted for is the same class
-    // of bug as the one that cost this project a day.
     expect(drawnImages(stateWithNote(`see ${line} there`, note))).toStrictEqual([])
   })
 
@@ -617,8 +562,6 @@ describe('the pictures a note draws', () => {
   })
 
   it('draws nothing at all when it does not know which note it is in', () => {
-    // Every other test of this file builds a state without the field, and a
-    // picture drawn against the wrong note would point at the wrong file.
     expect(drawnImages(stateFor(`${line}`))).toStrictEqual([])
   })
 

@@ -12,18 +12,6 @@ import {
   threadSummary,
 } from './mail-rows'
 
-/**
- * What is waiting on a reply from you, and the thread you opened out of it.
- *
- * Still read-only and still derived: nothing here is stored, nothing here can
- * change anything at Google, and closing it loses a view rather than data.
- * There is no archive, no mark-as-read and no reply — reading has to be boring
- * before any of that is worth having.
- *
- * Reading a thread does not mark it read, because the scope cannot and because
- * the list was never built on unread in the first place. The one way out to
- * Google is the ↗, which exists for exactly the things Bureau does not do.
- */
 export function Mail({
   status,
   inbox,
@@ -44,13 +32,10 @@ export function Mail({
   readonly status: GoogleStatus
   readonly inbox: MailInbox | null
   readonly loading: boolean
-  /** Passed in rather than read here, so what is shown is a function of it. */
   readonly now: Date
-  /** The row you clicked, so the header can say what is opening. */
   readonly reading: MailThread | null
   readonly conversation: MailConversation | null
   readonly threadLoading: boolean
-  /** Which threads already have a note, so the button can say which it will do. */
   readonly threadNotes: Readonly<Record<string, string>>
   readonly onRefresh: () => void
   readonly onConnect: () => void
@@ -64,8 +49,6 @@ export function Mail({
 
   if (reading !== null) {
     return (
-      // Keyed on the thread, so opening another one starts with the same
-      // messages folded away rather than with the last thread's left open.
       <ThreadPane
         key={reading.id}
         thread={reading}
@@ -116,8 +99,6 @@ export function Mail({
       ) : inbox === null ? (
         <p className="screen__note">Looking…</p>
       ) : inbox.state === 'unauthorised' ? (
-        // Not a failure: the account works, and reading mail was simply never
-        // agreed to. It wants a button rather than an apology.
         <p className="screen__note">
           This account is connected, but has not been asked about mail yet. Reconnecting will ask
           for permission to read it.{' '}
@@ -161,14 +142,6 @@ export function Mail({
   )
 }
 
-/**
- * One thread, read here rather than at Google.
- *
- * Which messages are open is decided in `mail-rows.ts` and only *changed*
- * here: this holds the ids you have since clicked, and a row is open when the
- * two disagree. Same for the quoted text — what was cut is carried all the way
- * through and revealed on a click, never fetched again.
- */
 function ThreadPane({
   thread,
   conversation,

@@ -3,17 +3,6 @@ import type { ReactElement } from 'react'
 import type { VaultGraph } from '../shared/types'
 import { boundsOf, layout } from './graph-layout'
 
-/**
- * The vault as a picture.
- *
- * The first thing in the app that takes over the main area instead of sitting
- * beside the editor. It is not a panel — it is not about the note you are
- * looking at — and it is not an overlay, because you look at it rather than
- * reach through it.
- *
- * Notes with more links are drawn larger, which is the only judgement the view
- * makes: what you have written about most is what stands out.
- */
 export function Graph({
   graph,
   selected,
@@ -23,7 +12,6 @@ export function Graph({
   readonly selected: string | null
   readonly onOpen: (path: string) => void
 }): ReactElement {
-  // Laying out is the expensive part, and it only changes when the vault does.
   const placed = useMemo(() => layout(graph), [graph])
   const positions = useMemo(() => new Map(placed.map((node) => [node.id, node])), [placed])
   const viewBox = useMemo(() => boundsOf(placed), [placed])

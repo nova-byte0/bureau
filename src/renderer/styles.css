@@ -1,63 +1,25 @@
-/*
- * Warm Bureau, after dark: a reading room at night. Mahogany, low lamplight,
- * a crimson spine and a page of linen on the desk.
- *
- * Dark is the design; light is a setting somebody turned on, which is exactly
- * the shape DESIGN.md said it would arrive in. There is still no media query
- * anywhere in this file: the app is whichever one you chose, whatever the
- * machine says, because a writing app that changes colour when the operating
- * system does is two half-designed things rather than one designed one.
- *
- * The palette colours are declared once here and never named by a component.
- * Everything else reaches for a role, so a change of palette is a change to
- * this block and nowhere else.
- */
 :root {
   --charcoal: #2b2621;
   --linen: #f6f3ee;
   --terracotta: #9e3623;
   --ochre: #d97724;
   --kraft: #e5ddcf;
-  /* Two the directive did not name, added for the dark room. */
   --mahogany: #4a2f26;
   --crimson: #8a2e1e;
 
-  /* The desk: darker than the charcoal the palette structures things with.
-     Repeated in main/index.ts, which paints the window buttons before a line
-     of this has loaded. Change both. */
   --ground: #1c1815;
-  /* The cubbies either side, in the wood the desk is made of. */
   --slot: #251c18;
-  /* A card standing in a cubby, lit from the front. */
   --card: #2b2621;
   --rule: #3c302a;
 
-  /*
-   * Linen is an accent here, not a canvas. Body text is a shade warmer and
-   * softer than the paper itself, which keeps full linen for the things that
-   * are meant to catch the eye: a heading, the note you have open.
-   */
   --ink: #e8dfd2;
   --ink-bright: var(--linen);
   --ink-quiet: #9b8e7e;
 
-  /*
-   * Two accents, doing two jobs, which is the only way to have two.
-   * Ochre is for text you can act on: links, the caret, a primary button.
-   * Crimson is for surfaces, and says "this is the live one" — the note you
-   * have open, the meeting happening now. The directive assigns terracotta to
-   * the active state and ochre to highlight; this keeps that division and
-   * takes both a shade darker for a dark room.
-   */
   --accent: var(--ochre);
   --active: var(--crimson);
   --alarm: #c9553c;
 
-  /*
-   * Micro-shadows: enough to lift a surface, never enough to notice. Cast in
-   * charcoal rather than black — the palette has no black in it, and a black
-   * shadow on a warm ground reads as a hole rather than a card.
-   */
   --shade: 12, 9, 8;
   --shadow: 0 1px 2px rgba(var(--shade), 0.5);
   --shadow-lifted: 0 8px 24px rgba(var(--shade), 0.6);
@@ -68,48 +30,20 @@
   line-height: 1.5;
 }
 
-/*
- * Warm Bureau by daylight.
- *
- * The directive describes this one and the dark room was the amendment, so
- * these are the palette's own values doing their own jobs: linen is the desk
- * again rather than the page on it, charcoal is the structure and the ink, and
- * kraft is the recess a card sits in.
- *
- * Every role is redefined and none is left to inherit. A theme that changes
- * half the tokens is how you get charcoal text on a charcoal card in the one
- * corner nobody looked at.
- *
- * There is deliberately no `prefers-color-scheme` here. This is a setting
- * somebody turns on — see DESIGN.md, which says why at length.
- */
 :root[data-theme='light'] {
-  /* The desk: linen, as the directive has it. */
   --ground: #efeae1;
-  /* The cubbies either side, in the palette's own kraft. */
   --slot: #e5ddcf;
-  /* A card standing in a cubby: paler than the recess, as in the dark room. */
   --card: #f6f3ee;
   --rule: #d6cbb8;
 
-  /*
-   * Ink is charcoal, and the quiet one is it thinned rather than greyed —
-   * a warm room has no grey in it.
-   */
   --ink: #362f28;
   --ink-bright: var(--charcoal);
   --ink-quiet: #7d6f5f;
 
-  /*
-   * Both accents come back up from the dark room's shade to the directive's
-   * own: terracotta for the live thing, ochre for what you can act on. Ochre
-   * on linen is legible where the dark room's ochre would be shouting.
-   */
   --accent: #a8541a;
   --active: var(--terracotta);
   --alarm: #a3301c;
 
-  /* Shadows stay charcoal and stay slight. On paper they sit even lower. */
   --shade: 90, 78, 66;
   --shadow: 0 1px 2px rgba(var(--shade), 0.18);
   --shadow-lifted: 0 8px 24px rgba(var(--shade), 0.22);
@@ -133,15 +67,9 @@ body {
   width: 92px;
   height: 92px;
   margin-bottom: 0.75rem;
-  /* The icon carries its own shadow; this one seats it on the page. */
   filter: drop-shadow(var(--shadow));
 }
 
-/*
- * First run has no app bar, so it has no title bar either — nothing to drag
- * the window by and nothing keeping the wordmark out from under the system
- * buttons. It gets its own strip.
- */
 .shell::before {
   content: '';
   position: fixed;
@@ -162,8 +90,6 @@ body {
   justify-content: center;
   gap: 0.25rem;
   padding: 2rem;
-  /* After the shorthand, or the shorthand wins and the wordmark sits under
-     the close button. */
   padding-top: calc(2rem + env(titlebar-area-height, 40px));
   text-align: center;
 }
@@ -200,8 +126,6 @@ body {
   word-break: break-all;
 }
 
-/* ---- first run ---------------------------------------------------------- */
-
 .first-run {
   border-top: 1px solid var(--rule);
   padding-top: 1.5rem;
@@ -231,8 +155,6 @@ body {
   justify-content: center;
   flex-wrap: wrap;
 }
-
-/* ---- buttons ------------------------------------------------------------ */
 
 .button {
   font: inherit;
@@ -294,25 +216,12 @@ body {
   outline-offset: 2px;
 }
 
-/* ---- shell -------------------------------------------------------------- */
-
 .app {
   height: 100vh;
   display: flex;
   flex-direction: column;
 }
 
-/*
- * The header belongs to the note, not to the window.
- *
- * It sits inside the content column rather than running the whole width of the
- * app, so the sidebar reaches the top edge beside it and nothing reads as a
- * strip bolted across the top. It carries no background and no rule of its
- * own: it is the top of the canvas, and the canvas continues underneath it.
- *
- * It is still the title bar. Empty space drags the window, snaps it and
- * maximises on a double click; everything you can click opts out below.
- */
 .bar {
   display: flex;
   align-items: center;
@@ -321,12 +230,9 @@ body {
   flex: none;
   -webkit-app-region: drag;
   min-height: env(titlebar-area-height, 40px);
-  /* Keep the app's own controls clear of the system buttons, whatever width
-     the operating system decides to give them. */
   padding-right: calc(100vw - env(titlebar-area-width, 100vw) + 0.5rem);
 }
 
-/* Everything to the right of the sidebar: the header, and what it heads. */
 .content {
   flex: 1;
   min-width: 0;
@@ -345,11 +251,6 @@ body {
   -webkit-app-region: no-drag;
 }
 
-/*
- * The top-left corner of the window, which is now the top of the sidebar.
- * The window lost its name along with its title bar, so the mark carries it —
- * and this is somewhere to pick the window up by on the left-hand side.
- */
 .sidebar__top {
   display: flex;
   align-items: center;
@@ -442,16 +343,11 @@ body {
   color: var(--ink);
 }
 
-/* Dimmed rather than hidden. Both arrows are always in the same two places,
-   because these are the buttons you reach for without looking, and a control
-   that appears only when it is useful is one you cannot learn the position of. */
 .tool:disabled {
   color: var(--rule);
   cursor: default;
 }
 
-/* Where you have been. Left of the formatting tools and right of the notes
-   button, which is the order everything else with a back button uses. */
 .bar__trail {
   display: flex;
   align-items: center;
@@ -463,16 +359,12 @@ body {
   line-height: 1;
 }
 
-/* A word rather than a glyph, so it needs room and a rule around it to read
-   as the one button in this row that does something to the whole note. */
 .tool--wide {
   margin-left: 0.35rem;
   padding: 0 0.5rem;
   border: 1px solid var(--rule);
 }
 
-/* Said, and gone again. Ochre is what you can act on, and for a moment this
-   is what you just acted on. */
 .tool--done {
   border-color: var(--accent);
   color: var(--accent);
@@ -500,8 +392,6 @@ body {
   min-height: 0;
 }
 
-/* ---- sidebar ------------------------------------------------------------ */
-
 .sidebar {
   width: 260px;
   flex: none;
@@ -509,14 +399,10 @@ body {
   border-right: 1px solid var(--rule);
   display: flex;
   flex-direction: column;
-  /* No padding at the top: the column runs to the very top of the window. */
   padding: 0 0.5rem 0.5rem;
   gap: 0.25rem;
 }
 
-/* Two ways to start writing, side by side. The named one takes the room it
-   needs for its label; the dated one is the same height and no wider than it
-   has to be, because it says one word. */
 .starts {
   display: flex;
   gap: 0.35rem;
@@ -567,13 +453,6 @@ body {
   font-size: 0.8rem;
 }
 
-/*
- * The way out of the vault and into the app itself.
- *
- * The account and the folder path used to sit here, permanently in front of
- * the list you actually use. One quiet line at the foot of the column is the
- * right amount of room for things you set up once.
- */
 .sidebar__settings {
   font: inherit;
   font-size: 0.8rem;
@@ -591,13 +470,6 @@ body {
   color: var(--accent);
 }
 
-/*
- * A card and the one thing you can do to it without opening it.
- *
- * The × stays out of sight until you are on the row, because a delete button
- * sitting permanently beside forty notes is forty chances to hit it. It is
- * still reachable by keyboard, which is what focus-within is for.
- */
 .note-row {
   position: relative;
 }
@@ -629,7 +501,6 @@ body {
   color: var(--alarm);
 }
 
-/* Leave the × somewhere to sit that is not on top of a long title. */
 .note-row:hover .note__title,
 .note-row:focus-within .note__title {
   padding-right: 1.6rem;
@@ -641,11 +512,6 @@ body {
   padding: 0;
 }
 
-/*
- * An index card in a pigeonhole. Flat until you reach for it: forty of these
- * each carrying their own shadow would be a pile, not a filing system, so the
- * lift arrives on hover and on the one that is open.
- */
 .note {
   display: flex;
   flex-direction: column;
@@ -696,18 +562,13 @@ body {
   text-overflow: ellipsis;
 }
 
-/* ---- main --------------------------------------------------------------- */
-
 .main {
   flex: 1;
   min-width: 0;
-  /* The editor manages its own scrolling, so the shell must not add a second
-     scrollbar around it. */
   overflow: hidden;
   display: flex;
 }
 
-/* A note that could not be read: the one status that is not just waiting. */
 .status--failed {
   display: flex;
   flex-direction: column;
@@ -723,18 +584,11 @@ body {
   min-width: 0;
 }
 
-/*
- * The gap the writing surface stands in. The left is wide because that is the
- * margin of the page; the rest is just enough that the frame around the editor
- * is a frame and not a line drawn on the edge of the window.
- */
 .editor {
   flex: 1;
   min-width: 0;
   padding: 0.4rem 0.9rem 0.4rem 2rem;
 }
-
-/* ---- overlays ----------------------------------------------------------- */
 
 .overlay-backdrop {
   position: fixed;
@@ -837,9 +691,6 @@ body {
   direction: rtl;
 }
 
-/* ---- side panels -------------------------------------------------------- */
-
-/* The right-hand column is a cubby too, and matches the left. */
 .panel {
   background: var(--slot);
   width: 220px;
@@ -878,8 +729,6 @@ body {
   margin: 0;
   padding: 0;
 }
-
-/* ---- sidebar modes and search ------------------------------------------ */
 
 .modes {
   display: flex;
@@ -1002,8 +851,6 @@ body {
   font-weight: 600;
 }
 
-/* ---- tags and unwritten links ------------------------------------------ */
-
 .tags {
   list-style: none;
   margin: 0;
@@ -1061,8 +908,6 @@ body {
   text-underline-offset: 0.2em;
 }
 
-/* ---- the graph ---------------------------------------------------------- */
-
 .graph {
   flex: 1;
   min-width: 0;
@@ -1119,14 +964,6 @@ body {
   fill: var(--ink);
   font-weight: 600;
 }
-
-/* ---- the full-area screens ---------------------------------------------- *
- * `screen__*` is the shell four screens share: Today, Mail, a mail thread and
- * Settings all open with `<section className="screen">` and use the same head,
- * date, summary and heading. It was called `today__*` because Today was the
- * first one, and a stranger grepping it found four unrelated screens.
- *
- * `today__*` below is what really is Today's alone: an event, a task, a time.  */
 
 .screen {
   flex: 1;
@@ -1218,8 +1055,6 @@ body {
   font-size: 0.75rem;
 }
 
-/* What has already happened stays on the list, quietly. The day reads better
-   with its shape intact than with the morning deleted out of it. */
 .today__event--past {
   opacity: 0.45;
 }
@@ -1309,17 +1144,12 @@ body {
   min-width: 0;
 }
 
-/* Which day it was written down, shown only when that is not today: a task
-   you wrote this morning does not need telling you when you wrote it. */
 .today__when {
   flex: none;
   color: var(--ink-quiet);
   font-size: 0.72rem;
 }
 
-/* The join: a meeting, and the note about it. Says which it will do before
-   you click, because a button that sometimes creates and sometimes opens and
-   looks the same either way is one you press cautiously. */
 .screen__note-link {
   flex: none;
   font: inherit;
@@ -1343,16 +1173,6 @@ body {
   color: var(--accent);
 }
 
-/* ---- mail ---------------------------------------------------------------- */
-
-/*
- * A thread waiting on a reply. The same card as everything else in the middle
- * of the app, laid out as who / what, because "who is this from" is the first
- * question and "what about" is the second.
- *
- * The whole card is the button that opens it. A row you can read but not click
- * is a row you try to click anyway.
- */
 .mail {
   display: flex;
   align-items: baseline;
@@ -1420,7 +1240,6 @@ body {
   font-size: 0.95rem;
 }
 
-/* One line of it, and no more: this is a list to decide from, not to read. */
 .mail__snippet {
   color: var(--ink-quiet);
   font-size: 0.78rem;
@@ -1435,9 +1254,6 @@ body {
   font-size: 0.72rem;
 }
 
-/* ---- reading one thread -------------------------------------------------- */
-
-/* Back to the list, quiet enough not to compete with the subject under it. */
 .thread__back {
   padding: 0;
   margin-bottom: 0.3rem;
@@ -1448,7 +1264,6 @@ body {
   color: var(--accent);
 }
 
-/* The two things you can do with a thread, kept together at the top right. */
 .thread__actions {
   flex: none;
   display: flex;
@@ -1463,7 +1278,6 @@ body {
   box-shadow: var(--shadow);
 }
 
-/* The one you are reading, on the crimson spine that means live. */
 .thread--open {
   border-left: 3px solid var(--active);
 }
@@ -1502,8 +1316,6 @@ body {
   text-overflow: ellipsis;
 }
 
-/* The address when it is open, the first line of it when it is not: either
-   way, one line that says whether this is the message you came for. */
 .thread__address,
 .thread__preview {
   flex: 1;
@@ -1526,12 +1338,6 @@ body {
   border-top: 1px solid var(--rule);
 }
 
-/*
- * Somebody else's words, as they wrote them. The line breaks are theirs, and
- * a reading view that reflows a signature into a paragraph is lying about what
- * arrived. Set in a column rather than across the window: a line you lose your
- * place in is the reason mail is tiring to read.
- */
 .thread__text {
   margin: 0.85rem 0 0;
   max-width: 68ch;
@@ -1540,7 +1346,6 @@ body {
   font-size: 0.92rem;
 }
 
-/* What Bureau did to the message, said plainly and out of the way. */
 .thread__aside {
   margin: 0.85rem 0 0;
   color: var(--ink-quiet);
@@ -1556,8 +1361,6 @@ body {
   padding: 0;
 }
 
-/* Named, never fetched. Dashed, like every other border in this app that
-   marks something Bureau is telling you about rather than offering to do. */
 .thread__file {
   display: flex;
   align-items: baseline;
@@ -1584,8 +1387,6 @@ body {
   text-decoration: underline;
 }
 
-/* The thread quoted back at you, once you have asked for it: further back in
-   the room than the message that quoted it. */
 .thread__quoted {
   margin: 0.85rem 0 0;
   max-width: 68ch;
@@ -1597,28 +1398,15 @@ body {
   font-size: 0.85rem;
 }
 
-/* ---- settings ------------------------------------------------------------ */
-
 .settings__group {
   margin-top: 1.75rem;
 }
 
-/*
- * What it is on the left, what you do about it on the right, and a hairline
- * between rows rather than a box around each — the shelf, not a stack of
- * cards. Cards are for things you open; these are things you change.
- */
-/* DESIGN.md rule 7: the words win the fight for width. The label and its hint
-   have a floor, the control gives way first, and when they cannot both fit the
-   control wraps onto its own line rather than the words being squeezed into a
-   column one word wide. Which is what this row used to do. */
 .settings__row {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  /* Two gaps: the second is between the columns, the first is what appears
-     when the control has dropped onto a line of its own. */
   gap: 0.5rem 2rem;
   padding: 0.75rem 0.25rem;
   border-bottom: 1px solid var(--rule);
@@ -1632,8 +1420,6 @@ body {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
-  /* The floor. `min()` rather than a bare width so that a window narrower than
-     the floor itself still wraps its text instead of overflowing the panel. */
   flex: 1 1 min(18rem, 100%);
   min-width: min(15rem, 100%);
 }
@@ -1648,8 +1434,6 @@ body {
   max-width: 44ch;
 }
 
-/* Shrinks, and drops below the words when there is no room left to shrink
-   into. `margin-left: auto` keeps it against the right edge either way. */
 .settings__control {
   flex: 0 1 auto;
   min-width: 0;
@@ -1659,7 +1443,6 @@ body {
   gap: 0.5rem;
 }
 
-/* A path or a version: the sort of thing you check character by character. */
 .settings__fact {
   font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
   font-size: 0.75rem;
@@ -1673,7 +1456,6 @@ body {
   font: inherit;
   font-size: 0.8rem;
   font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  /* Shrinks with the row rather than holding 40vw while the label collapses. */
   width: min(28rem, 100%);
   padding: 0.4rem 0.6rem;
   border: 1px solid var(--rule);
@@ -1687,8 +1469,6 @@ body {
   border-color: var(--accent);
 }
 
-/* Both options visible and one of them standing in its slot, rather than a
-   dropdown that hides the choice you did not make. */
 .settings__choice {
   display: flex;
 }
@@ -1741,8 +1521,6 @@ body {
   font-size: 0.88rem;
 }
 
-/* The key itself, drawn as a key: a dashed outline until you have changed it,
-   solid once it is yours, and lit while it is listening. */
 .keys__key {
   flex: none;
   min-width: 8rem;
@@ -1781,19 +1559,10 @@ body {
   font-size: 0.75rem;
 }
 
-/* ---- nesting ------------------------------------------------------------- */
-
-/*
- * The row you are about to drop onto, lit on its own spine.
- *
- * Crimson, because for that moment it is the live one — the same thing the
- * open note and the meeting happening now are saying.
- */
 .note-row--over {
   box-shadow: inset 3px 0 0 var(--active);
 }
 
-/* A note with notes under it. Small, quiet, and only a fact. */
 .note__has-children {
   display: inline-block;
   width: 0.7rem;
@@ -1803,17 +1572,6 @@ body {
   vertical-align: middle;
 }
 
-/*
- * The drawer at the back of the bureau.
- *
- * Reached by typing a word into the palette and no other way. It is the one
- * screen in the app you have to already know about, and the only place where
- * being hard to find is the point rather than a fault.
- *
- * It is made of the same furniture as everything else: the palette's own
- * roles, hairlines rather than boxes, and square corners. A screen nobody can
- * find is still Bureau.
- */
 .colophon {
   flex: 1;
   min-height: 0;
@@ -1826,18 +1584,6 @@ body {
   padding: 2.5rem 2rem;
 }
 
-/*
- * A book, open on the desk.
- *
- * Two pages and the gutter between them, which is the only place in Bureau
- * where a gradient does structural work — a fold is a thing light falls into,
- * and a hairline cannot say that. Everything else obeys the house: square
- * corners, the palette's own roles, a card standing lighter than its ground.
- *
- * The quote sits on the left page and its attribution on the right, the way a
- * frontispiece is set. A nearly empty recto is not a layout that went wrong;
- * it is what the facing page of an epigraph looks like.
- */
 .epigraph {
   position: relative;
   display: grid;
@@ -1846,7 +1592,6 @@ body {
   margin: 0;
   border: 1px solid var(--rule);
   background-color: var(--card);
-  /* The fold, and the shadow either side of it. */
   background-image: linear-gradient(
     to right,
     transparent 42%,
@@ -1858,10 +1603,6 @@ body {
   box-shadow: var(--shadow-lifted);
 }
 
-/*
- * The block of pages underneath, seen edge on. Two hairlines inside each outer
- * edge, which is all a page stack is from directly above.
- */
 .epigraph::before,
 .epigraph::after {
   content: '';
@@ -1891,7 +1632,6 @@ body {
   text-align: center;
 }
 
-/* The page the eye lands on. Wider gutter margin, as a left-hand page has. */
 .epigraph__page--verso {
   padding-right: 2.75rem;
 }
@@ -1901,10 +1641,6 @@ body {
   color: var(--ink-quiet);
 }
 
-/*
- * A rule, a diamond, a rule. The diamond is a square turned forty-five
- * degrees, so rule 2 survives the pedantry intact.
- */
 .epigraph__ornament {
   position: relative;
   display: block;
@@ -1927,12 +1663,6 @@ body {
   transform: translateX(-50%) rotate(45deg);
 }
 
-/*
- * A script face, and then everything possible done to keep it readable: large,
- * loosely led, and never more than about five words to a line. Segoe Script
- * ships with Windows; the fallbacks descend politely to whatever a machine
- * without it calls handwriting.
- */
 .epigraph__quote {
   margin: 0;
   font-family: 'Segoe Script', 'Bradley Hand', 'Brush Script MT', cursive;
@@ -1950,14 +1680,12 @@ body {
   content: '”';
 }
 
-/* Who said it, in the voice of a stage direction, because it is one. */
 .epigraph__said {
   display: block;
   font-size: 0.8125rem;
   font-style: italic;
 }
 
-/* Where it is written down, set like the foot of a title page. */
 .epigraph__where {
   display: block;
   margin-top: 0.5rem;
@@ -1985,8 +1713,6 @@ body {
 }
 
 .colophon__figures {
-  /* Seven figures. Sized so they fall four and three rather than three, three
-     and a lone one at the end of the row. */
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(8rem, max-content));
   justify-content: center;
@@ -2013,27 +1739,12 @@ body {
   font-size: 0.75rem;
 }
 
-/* ---- the side panel ----------------------------------------------------- */
-
-/*
- * Two sections in one column: what the app noticed, and what links here.
- * Separated by a hairline rather than a gap, because a gap between two things
- * in a 220px column reads as an accident.
- */
 .panel__section + .panel__section {
   margin-top: 0.9rem;
   padding-top: 0.9rem;
   border-top: 1px solid var(--rule);
 }
 
-/*
- * One thing the app noticed.
- *
- * Set smaller and leaded looser than a note title: this is a sentence to read
- * rather than a row to scan, and it is the only prose in the chrome. A flag
- * with somewhere to go is a button and says so on hover; one without is a
- * paragraph, and neither pretends to be the other.
- */
 .flag {
   display: block;
   width: 100%;
@@ -2058,7 +1769,6 @@ button.flag:focus-visible {
   color: var(--ink-bright);
 }
 
-/* Nowhere to go: a name nobody has written has no file to open. */
 .flag--inert {
   color: var(--ink-quiet);
 }

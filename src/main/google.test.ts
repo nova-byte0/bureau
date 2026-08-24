@@ -21,7 +21,6 @@ import {
   tokensFrom,
 } from './google'
 
-/** Invented, like every fixture here. Nothing real goes in the repo. */
 const CLIENT_ID = '000000000000-invented.apps.googleusercontent.com'
 
 describe('pkceChallenge', () => {
@@ -489,8 +488,6 @@ describe('tokenRefusal', () => {
   })
 
   it('falls back to the status when the body is not JSON', () => {
-    // A proxy or a captive portal will answer with HTML, and a status on its
-    // own is still better than pasting a login page into the sidebar.
     expect(tokenRefusal(502, '<html>Bad gateway</html>')).toBe(
       'Google refused the token request (502).',
     )

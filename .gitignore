@@ -3,3 +3,6 @@ out/
 dist/
 *.log
 release/
+
+# Kept locally, deliberately untracked: the reasoning is mine, not the repo's.
+docs/

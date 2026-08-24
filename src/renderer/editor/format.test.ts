@@ -15,8 +15,6 @@ describe('toggleWrap', () => {
   })
 
   it('makes bold text italic as well, rather than un-bolding it', () => {
-    // The trap: '**bold**' starts and ends with '*', so a naive unwrap would
-    // turn bold into italic instead of adding emphasis.
     expect(toggleWrap('**bold**', '*')).toBe('***bold***')
   })
 
@@ -75,7 +73,6 @@ describe('togglePrefix', () => {
   })
 
   it('leaves a line that only looks like a prefix alone', () => {
-    // No trailing space, so it is a word beginning with a hash, not a heading.
     expect(togglePrefix('#hashtag', '# ')).toBe('# #hashtag')
   })
 })

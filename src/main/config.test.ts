@@ -127,10 +127,6 @@ describe('loadConfig and saveConfig', () => {
   })
 
   it('reads a file that starts with a byte order mark', async () => {
-    // Notepad writes one. PowerShell writes one for `Set-Content -Encoding
-    // utf8`. Both are ways somebody edits this file by hand on Windows, and
-    // JSON.parse refuses every one of them — which used to mean the whole
-    // config read as unreadable and the next save wrote defaults over it.
     const file = configFile(directory)
     const config = { ...DEFAULT_CONFIG, vaultPath: join(directory, 'Bureau') }
     await writeFile(file, '\uFEFF' + JSON.stringify(config), 'utf8')

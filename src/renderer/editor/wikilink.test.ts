@@ -15,7 +15,6 @@ function stateFor(doc: string, cursor = 0): EditorState {
   return state
 }
 
-/** Every span the parser decided was a wikilink. */
 function wikiLinks(doc: string): string[] {
   const state = stateFor(doc)
   const found: string[] = []

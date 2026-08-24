@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { filesIn, insertion } from './attach'
 
-/**
- * The two decisions in attaching a file that are not the editor's: which
- * things on a paste are files, and where the markdown for one goes. Both are
- * out here rather than inside an event handler for the usual reason — logic
- * inside a component cannot be asked a question, so it ships broken.
- */
 describe('filesIn', () => {
   const asFile = (name: string): File => ({ name }) as File
 
@@ -21,7 +15,6 @@ describe('filesIn', () => {
   })
 })
 
-/** A cursor on a line with nothing else on it: the ordinary case. */
 const ALONE = { before: '', after: '' }
 
 describe('insertion', () => {
@@ -49,21 +42,10 @@ describe('insertion', () => {
   })
 
   it('clamps to a note that got shorter while the file was being written', () => {
-    // The position is read before the write and used after it, so the note can
-    // have lost characters in between. Past the end is a thrown exception in
-    // the middle of a DOM update, not a link a few characters out.
     expect(insertion(3, 900, 'x', ALONE).from).toBe(3)
     expect(insertion(3, -1, 'x', ALONE).from).toBe(0)
   })
 
-  /*
-   * The next four came out of driving the built app rather than out of
-   * reasoning about it. A note opens with the cursor at position 0, so the
-   * first screenshot anybody pastes lands in front of the note's own heading —
-   * and what came out was `![](x.png)# Ideas`, which live preview then will
-   * not draw at all, because a picture sharing a line is not a picture on a
-   * line of its own.
-   */
   it('pushes a heading off the line rather than sharing it with a picture', () => {
     expect(insertion(20, 0, '![a](a.png)', { before: '', after: '# Ideas' }).insert).toBe(
       '![a](a.png)\n',

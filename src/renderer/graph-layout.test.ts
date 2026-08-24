@@ -34,8 +34,6 @@ describe('laying the graph out', () => {
   })
 
   it('lays the same vault out the same way twice', () => {
-    // A graph that rearranges itself every time you open it has to be re-read
-    // every time you open it.
     const graph = graphOf(8, [
       [0, 1],
       [1, 2],
@@ -58,8 +56,6 @@ describe('laying the graph out', () => {
   })
 
   it('separates notes that started on top of each other', () => {
-    // One node lands exactly at the centre of the circle; with two, both sit
-    // opposite. The degenerate case is a single node repeated.
     const placed = layout(graphOf(2))
     expect(distance(placed[0] ?? { x: 0, y: 0 }, placed[1] ?? { x: 0, y: 0 })).toBeGreaterThan(1)
   })
@@ -93,8 +89,6 @@ describe('laying the graph out', () => {
   })
 
   it('settles rather than flying apart', () => {
-    // A ring, run long: everything should stay within a sane distance of the
-    // middle rather than accelerating outward forever.
     const ring: [number, number][] = Array.from({ length: 10 }, (_unused, i) => [i, (i + 1) % 10])
     for (const node of layout(graphOf(10, ring))) {
       expect(distance(node, { x: 500, y: 500 })).toBeLessThan(2000)

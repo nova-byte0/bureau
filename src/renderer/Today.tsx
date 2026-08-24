@@ -3,16 +3,6 @@ import type { CalendarEvent, GoogleStatus, TodayEvents, TodayTask } from '../sha
 import { isoDate } from '../shared/types'
 import { eventRows, taskRows, todayLabel, todaySummary } from './today-rows'
 
-/**
- * The day, and the first screen in Bureau that shows something you did not
- * type.
- *
- * It is derived and it files nothing: delete this view and a way of looking at
- * the day is lost, not a single byte of anything. Nothing here is stored, and
- * nothing here can change what is on the calendar — the only way out to Google
- * is a link to the event in Google's own interface, for the one thing Bureau
- * deliberately does not do.
- */
 export function Today({
   status,
   today,
@@ -29,10 +19,8 @@ export function Today({
   readonly status: GoogleStatus
   readonly today: TodayEvents | null
   readonly tasks: readonly TodayTask[]
-  /** Which events already have a note, so the button can say which it will do. */
   readonly eventNotes: Readonly<Record<string, string>>
   readonly loading: boolean
-  /** Passed in rather than read here, so what is shown is a pure function of it. */
   readonly now: Date
   readonly onRefresh: () => void
   readonly onConnect: () => void
@@ -75,8 +63,6 @@ export function Today({
       ) : today === null ? (
         <p className="screen__note">Looking…</p>
       ) : today.state === 'error' ? (
-        // Nothing is cached, so there is no yesterday to fall back to. Saying
-        // so is the honest answer and the one that cannot mislead.
         <p className="screen__note screen__note--failed">{today.message}</p>
       ) : rows.length === 0 ? (
         <p className="screen__note">Nothing is booked. The day is yours.</p>
@@ -125,8 +111,6 @@ export function Today({
       <section className="today__tasks">
         <h2 className="screen__heading">Still open</h2>
         {tasksToDo.length === 0 ? (
-          // Not "0 tasks": an empty list here means the last week of daily
-          // notes has nothing outstanding in it, which is worth saying plainly.
           <p className="screen__note">Nothing outstanding in the last week of daily notes.</p>
         ) : (
           <ul className="screen__list">

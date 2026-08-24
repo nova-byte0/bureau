@@ -27,13 +27,11 @@ import type { IndexedNote } from './vault'
 const VAULT = join('C:', 'vault')
 const TODAY = '2026-03-25'
 
-/** A note built the way the app builds one: real text through the real parser. */
 function note(relativePath: string, text: string): [string, IndexedNote] {
   const path = join(VAULT, ...relativePath.split('/'))
   return [path, { path, relativePath, text, parsed: parseNote(text, relativePath) }]
 }
 
-/** A daily note, which is what every task rule reads. */
 function daily(date: string, ...lines: string[]): [string, IndexedNote] {
   return note(`daily/${date}.md`, lines.join('\n'))
 }
@@ -282,11 +280,8 @@ describe('what the panel is handed', () => {
   })
 })
 
-/* ---- what the vault cannot answer on its own ----------------------------- */
-
 const NOW = new Date('2026-03-25T09:00:00Z')
 
-/** A thread as Gmail hands it over, already filtered to "waiting on you". */
 function thread(id: string, at: string, over: Partial<MailThread> = {}): MailThread {
   return {
     id,
@@ -314,7 +309,6 @@ function event(id: string, start: string, over: Partial<CalendarEvent> = {}): Ca
   }
 }
 
-/** A note Bureau wrote about a thread, with or without a draft in it. */
 function threadNote(name: string, key: string, date: string, ...body: string[]) {
   return note(
     `${name}.md`,
@@ -413,8 +407,6 @@ describe('a reply you started and never sent', () => {
     threadNote('The invoice', KEY, date, '## Reply to jane@example.invalid', '', 'Jane — yes, but')
 
   it('says nothing when Google has not been asked, rather than guessing', () => {
-    // The whole safety of this rule is that Google decides whether the reply is
-    // still owed. With no answer from Google there is no question to ask.
     expect(abandonedReply(indexOf(withDraft()), NOTHING_SEEN, TODAY)).toBeNull()
   })
 
@@ -430,8 +422,6 @@ describe('a reply you started and never sent', () => {
   })
 
   it('says nothing once Google stops reporting the thread as waiting', () => {
-    // You replied from your phone. The draft is still in the note and the note
-    // cannot know that; Google can, and Google is the source of truth.
     const answered = { threads: [thread('other', '2026-03-11T09:00:00Z')], events: [] }
     expect(abandonedReply(indexOf(withDraft()), answered, TODAY)).toBeNull()
   })
@@ -546,8 +536,6 @@ describe('how long an answer from Google speaks for', () => {
   })
 
   it('goes quiet the moment the window closes', () => {
-    // Not "returns something older": there is no such thing here. Past the
-    // window it is the same answer as never having asked.
     expect(fresh(seen, AT + SEEN_FRESH_MS, [])).toEqual([])
   })
 

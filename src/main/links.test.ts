@@ -12,7 +12,6 @@ import type { IndexedNote } from './vault'
 
 const VAULT = join('C:', 'vault')
 
-/** An indexed note, invented, with only the facts these tests care about. */
 function note(relativePath: string, facts: Partial<ParsedNote> = {}): [string, IndexedNote] {
   const path = join(VAULT, ...relativePath.split('/'))
   const indexed: IndexedNote = {
@@ -136,7 +135,6 @@ describe('backlinks', () => {
       note('Three.md', { links: [linkTo('Somewhere else')] }),
     )
     const found = backlinksTo(index, buildLinkTargets(index), join(VAULT, 'Target.md'))
-    // Three.md links somewhere else entirely, so it is not a backlink.
     expect(found).toEqual([join(VAULT, 'One.md'), join(VAULT, 'Two.md')])
   })
 

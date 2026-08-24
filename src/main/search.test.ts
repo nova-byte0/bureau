@@ -16,7 +16,6 @@ import type { IndexedNote } from './vault'
 
 const VAULT = join('C:', 'vault')
 
-/** An indexed note, invented, with a title and some text. */
 function note(
   relativePath: string,
   text: string,
@@ -250,7 +249,6 @@ describe('notes carrying a tag', () => {
   })
 })
 
-/** An indexed note with tasks on it, which is what Today reads. */
 function daily(
   relativePath: string,
   tasks: readonly { text: string; done: boolean; line: number }[],
@@ -387,7 +385,6 @@ describe('recentDailyTasks', () => {
   })
 })
 
-/** An indexed note with frontmatter, which is where a claim on an event lives. */
 function claiming(
   relativePath: string,
   frontmatter: Record<string, unknown> | null,
@@ -474,11 +471,6 @@ describe('notesClaiming', () => {
   })
 })
 
-/**
- * A daily note built the way the app builds one: real text through the real
- * parser. The `daily` above hands its tasks in ready-made; these rules read
- * the ones the parser finds, and the line each was written on.
- */
 function dailyFile(date: string, ...lines: string[]): [string, IndexedNote] {
   const relativePath = `daily/${date}.md`
   const path = join(VAULT, ...relativePath.split('/'))
@@ -498,7 +490,6 @@ describe('carrying yesterday forward', () => {
     })
 
     it('reaches back past the days you did not write', () => {
-      // A Monday that only looked at Sunday would drop everything from Friday.
       const index = indexOf(
         dailyFile('2026-03-20', '- [ ] friday'),
         dailyFile('2026-03-10', '- [ ] older'),
@@ -533,8 +524,6 @@ describe('carrying yesterday forward', () => {
     })
 
     it('carries the line exactly, not a tidied version of it', () => {
-      // Indentation, a tag and a link all survive, because what moves is the
-      // line you wrote rather than something rebuilt from its parts.
       const [, yesterday] = dailyFile(
         '2026-03-24',
         '- [ ] parent',

@@ -4,20 +4,13 @@ import type { VaultNote } from '../shared/types'
 import type { FormatAction } from './editor/format'
 import { labelWithKey } from './commands'
 
-/** Whether what you have typed is on disk yet. */
 export type SaveState = 'clean' | 'pending' | 'failed'
 
-/**
- * Whether the open note holds a draft reply, and how to put it on the
- * clipboard. The copy says whether it found anything, which is what lets the
- * button confirm rather than leaving you wondering.
- */
 export interface DraftControls {
   readonly present: boolean
   readonly onCopy: () => boolean
 }
 
-/** Renaming is a small state machine, so it travels as one thing. */
 export interface RenameControls {
   readonly active: boolean
   readonly draft: string
@@ -28,13 +21,6 @@ export interface RenameControls {
   readonly onCancel: () => void
 }
 
-/**
- * The keys are on the buttons because a hotkey nobody can see is not a hotkey.
- *
- * Named by command rather than spelled out, because the keys can be changed
- * now and a tooltip that still says Ctrl B after you have moved it is worse
- * than one that says nothing.
- */
 const FORMAT_BUTTONS: readonly {
   readonly action: FormatAction
   readonly label: string
@@ -49,11 +35,6 @@ const FORMAT_BUTTONS: readonly {
   { action: 'task', label: 'Task', glyph: '☑' },
 ]
 
-/**
- * A paperclip, drawn rather than typed. The glyph U+1F4CE is an emoji on
- * Windows and arrives in colour, which is the one thing in this bar that would
- * not be made of the palette.
- */
 function PaperclipIcon(): ReactElement {
   return (
     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
@@ -82,21 +63,6 @@ function HamburgerIcon(): ReactElement {
   )
 }
 
-/**
- * The two screens that take the place of the editor.
- *
- * They get buttons because the graph did not: it has been reachable only by
- * Ctrl-G and the palette since M2, which is the mechanism-nobody-can-see
- * mistake sitting in plain sight. Today would have repeated it.
- */
-/**
- * Back and forward, which is navigation rather than a view.
- *
- * Both buttons are always drawn and disabled when there is nowhere to go,
- * rather than appearing when they become useful: a control that comes and goes
- * is one you cannot learn the position of, and these are the two you reach for
- * without looking.
- */
 export interface TrailControls {
   readonly canBack: boolean
   readonly canForward: boolean
@@ -113,12 +79,6 @@ export interface ViewToggles {
   readonly onGraph: () => void
 }
 
-/**
- * The app bar: the sidebar toggle, the formatting you would otherwise have to
- * have memorised, the note's name, and whether it is saved.
- *
- * Presentation only. Every button reaches something the App decided.
- */
 export function TopBar({
   note,
   sidebarVisible,
@@ -138,10 +98,8 @@ export function TopBar({
   readonly rename: RenameControls
   readonly saveState: SaveState
   readonly draft: DraftControls
-  /** Every command's key as it reads now, by id, so no tooltip can lie. */
   readonly keys: Readonly<Record<string, string>>
   readonly onFormat: (action: FormatAction) => void
-  /** Pick a file and put it in the note. See the paperclip below. */
   readonly onAttach: () => void
   readonly views: ViewToggles
   readonly trail: TrailControls
@@ -195,8 +153,6 @@ export function TopBar({
                 button.command === undefined ? '' : keys[button.command],
               )}
               onMouseDown={(event) => {
-                // Keep focus in the editor, so the selection the button is
-                // about to act on is still there when it acts.
                 event.preventDefault()
               }}
               onClick={() => {
@@ -309,12 +265,6 @@ export function TopBar({
   )
 }
 
-/**
- * Copy the draft, and say that it did.
- *
- * The word changes for a moment rather than a toast appearing somewhere else:
- * you are looking at the button, so the answer belongs on the button.
- */
 function CopyDraftButton({ onCopy }: { readonly onCopy: () => boolean }): ReactElement {
   const [copied, setCopied] = useState(false)
 
@@ -334,8 +284,6 @@ function CopyDraftButton({ onCopy }: { readonly onCopy: () => boolean }): ReactE
       className={copied ? 'tool tool--wide tool--done' : 'tool tool--wide'}
       title="Copy the draft reply. Bureau cannot send it for you."
       onMouseDown={(event) => {
-        // Keep the focus in the editor, so the draft being copied is the one
-        // on the screen rather than whatever was open before.
         event.preventDefault()
       }}
       onClick={() => {

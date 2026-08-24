@@ -11,11 +11,6 @@ import {
   vaultRelativeHref,
 } from './types'
 
-/**
- * The two sides of the bridge have to agree about where a draft lives: main
- * writes the section, the window reads it back to copy it. That agreement is
- * the only reason these live in shared, so it is the thing worth testing.
- */
 describe('replyHeading', () => {
   it('addresses the reply to whoever you are answering', () => {
     expect(replyHeading('jane@example.com')).toBe('## Reply to jane@example.com')
@@ -108,12 +103,6 @@ describe('the keys a note claims things with', () => {
   })
 })
 
-/**
- * A day is the other thing both sides have to agree about: main names the
- * daily note and stamps frontmatter with `isoDate`, and the window compares a
- * task's day against the same string. Both were written twice before they
- * moved here, so what these pin down is the local-time answer.
- */
 describe('isoDate', () => {
   it('formats a date the way the filename needs it', () => {
     expect(isoDate(new Date(2026, 7, 21))).toBe('2026-08-21')
@@ -124,7 +113,6 @@ describe('isoDate', () => {
   })
 
   it('uses local time, so a late evening is still today', () => {
-    // 23:30 local on the 21st must not become the 22nd via UTC.
     expect(isoDate(new Date(2026, 7, 21, 23, 30))).toBe('2026-08-21')
   })
 
@@ -152,11 +140,6 @@ describe('sameDay', () => {
   })
 })
 
-/**
- * Where a link in a note points, and the URL the window fetches it from. Both
- * sides of the bridge answer to these: the window builds the URL, main reads
- * it back, and the two disagreeing is a picture that silently will not load.
- */
 describe('vaultRelativeHref', () => {
   it('resolves a link beside the note', () => {
     expect(vaultRelativeHref('Ideas.md', 'attachments/2026/a.png')).toBe('attachments/2026/a.png')
@@ -169,8 +152,6 @@ describe('vaultRelativeHref', () => {
   })
 
   it('is the exact inverse of the link a stored attachment gets', () => {
-    // attachmentLink writes these; this reads them. A note three deep is where
-    // an off-by-one in either would show up.
     expect(vaultRelativeHref('a/b/c/note.md', '../../../attachments/2026/a.png')).toBe(
       'attachments/2026/a.png',
     )

@@ -1,43 +1,19 @@
-/**
- * What the day looks like, decided here rather than inside the view.
- *
- * Every branch on this screen is a case that can be got wrong quietly: an
- * empty day, a day that is over, the meeting you are late for. A component
- * cannot be asked whether it forgot one, so none of them live in the
- * component.
- */
-
 import type { CalendarEvent, TodayTask } from '../shared/types'
 import { googleEventKey, isoDate, plainTaskText } from '../shared/types'
 
-/**
- * Where an event sits relative to now.
- *
- * An all-day entry is never `now`. It is true all day, so marking it as
- * happening would put a highlight on the one row that never tells you anything
- * about this minute — and the highlight is there to answer "what am I late
- * for", which is a question about meetings.
- */
 export type EventPhase = 'past' | 'now' | 'later'
 
 export interface EventRow {
   readonly id: string
   readonly title: string
-  /** A clock time, or "All day". Never empty. */
   readonly time: string
   readonly phase: EventPhase
   readonly location: string | null
   readonly url: string | null
-  /** True when a note in the vault already says it is about this event. */
   readonly hasNote: boolean
-  /**
-   * The event itself, because main keeps none of them: asking for the note
-   * means handing the event back across the bridge.
-   */
   readonly event: CalendarEvent
 }
 
-/** The time in the format this machine writes times in. */
 export function formatTime(iso: string): string {
   const at = new Date(iso)
   if (Number.isNaN(at.getTime())) return ''
@@ -71,17 +47,10 @@ export function eventRows(
   }))
 }
 
-/** The date, spelled out, so the screen says which day it is talking about. */
 export function todayLabel(now: Date): string {
   return now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })
 }
 
-/**
- * One line under the date: the thing you would have asked for out loud.
- *
- * Four cases, and the empty one is deliberately not "0 events" — a day with
- * nothing in it is good news, and should read like it.
- */
 export function todaySummary(rows: readonly EventRow[]): string {
   if (rows.length === 0) return 'Nothing on the calendar today.'
 
@@ -100,23 +69,13 @@ export function todaySummary(rows: readonly EventRow[]): string {
 
 export interface TaskRow {
   readonly id: string
-  /** The line as written, minus the link brackets. Never empty. */
   readonly text: string
-  /** "Today", "Yesterday", or the day it was written down. */
   readonly when: string
-  /** True for anything older than today, which is what carried over. */
   readonly carried: boolean
   readonly path: string
   readonly line: number
 }
 
-/**
- * The day a task was written down, in the words you would use out loud.
- *
- * Parsed from the parts rather than handed to `new Date`, which would read a
- * bare date as midnight in Greenwich and name the wrong weekday for anyone
- * west of it.
- */
 export function taskDayLabel(date: string, today: string): string {
   if (date === today) return 'Today'
 

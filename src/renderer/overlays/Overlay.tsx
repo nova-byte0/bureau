@@ -3,15 +3,6 @@ import type { KeyboardEvent, ReactElement } from 'react'
 import type { OverlayItem } from '../commands'
 import { rank, revealed } from '../commands'
 
-/**
- * The floating list that steals the keyboard.
- *
- * One component, two uses: the palette gives it commands, the switcher gives it
- * note titles. They are the same interaction — type, filter, arrow, Enter — so
- * they are the same component rather than two that drift apart.
- */
-
-/** The label with the matched characters marked, so you can see why it matched. */
 function Highlighted({
   text,
   positions,
@@ -62,11 +53,6 @@ export function Overlay({
   readonly emptyMessage: string
   readonly onPick: (id: string) => void
   readonly onClose: () => void
-  /**
-   * Given, the query is reported rather than used to filter: the items are
-   * already the answer to it. The palette and switcher filter what they were
-   * handed; search asks main and is handed the result.
-   */
   readonly onQuery?: (query: string) => void
 }): ReactElement {
   const [query, setQuery] = useState('')
@@ -78,8 +64,6 @@ export function Overlay({
     () =>
       onQuery === undefined
         ? rank(
-            // A hidden item is not in the list until it is asked for by name.
-            // The rule is `revealed`, tested there; nothing is decided here.
             items.filter((item) => revealed(item, query)),
             query,
             (item) => item.label,
@@ -88,8 +72,6 @@ export function Overlay({
     [items, query, onQuery],
   )
 
-  // Clamped at render rather than corrected in an effect, so the list can never
-  // paint with a selection that is off the end of it.
   const index = Math.min(active, Math.max(matches.length - 1, 0))
 
   useEffect(() => {

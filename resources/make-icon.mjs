@@ -1,28 +1,3 @@
-/**
- * Turn bureau-icon.svg into the .ico Windows needs for the taskbar, alt-tab
- * and, later, the installer.
- *
- * Written out by hand rather than pulled in with an image library, because the
- * artwork is a handful of axis-aligned rectangles, eight chamfered corners and
- * one drop shadow — arithmetic, not image processing. Node has zlib, which is
- * the only hard part of writing a PNG. The alternative is a native dependency
- * that has to be rebuilt for Electron's ABI, to draw eleven shapes.
- *
- * The SVG stays the original. This reads the numbers out of it rather than
- * repeating them, so the two cannot drift: change the drawing and run
- * `npm run icon`.
- *
- * Usage: node resources/make-icon.mjs
- *
- * What checks this: `npm run lint` and `npm run format:check` cover it, and
- * the assertions below cover the rest. It is outside `tsc -b` on purpose —
- * the two project references are the app, and typing 358 lines of arithmetic
- * in JSDoc to bring one build script inside them buys less than it costs.
- * `PLAN.md` names this script as the exemplar of "assert every scripted
- * edit", so it asserts on the way in — the group, the shape count, the
- * shadow — and on the way out, by reading back what it wrote.
- */
-
 import { deflateSync } from 'node:zlib'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -32,13 +7,9 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const SVG = join(HERE, 'bureau-icon.svg')
 const ICO = join(HERE, 'bureau-icon.ico')
 
-/** The sizes Windows actually asks for, smallest first. */
 const SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 
-/** Samples per pixel per axis. Four is plenty for edges this straight. */
 const SUPERSAMPLE = 4
-
-/* -- reading the drawing --------------------------------------------------- */
 
 const svg = readFileSync(SVG, 'utf8')
 
@@ -48,7 +19,6 @@ function attributes(tag) {
   return found
 }
 
-/** Every shape, in paint order, as a polygon plus an optional corner radius. */
 function readShapes() {
   const shapes = []
   const group = /<g transform="translate\((-?\d+),\s*(-?\d+)\)"([\s\S]*?)<\/g>/.exec(svg)
@@ -114,15 +84,11 @@ function rgb(hex) {
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255]
 }
 
-/* -- drawing --------------------------------------------------------------- */
-
-/** Is this point inside the shape? One sample, no anti-aliasing of its own. */
 function covers(shape, x, y) {
   if (shape.kind === 'rect') {
     const { x: left, y: top, width, height, radius } = shape
     if (x < left || y < top || x >= left + width || y >= top + height) return false
     if (radius <= 0) return true
-    // Only the four corner boxes need the circle test.
     const nearLeft = x < left + radius
     const nearRight = x > left + width - radius
     const nearTop = y < top + radius
@@ -133,7 +99,6 @@ function covers(shape, x, y) {
     return (x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2
   }
 
-  // Even-odd crossing test, which is all a convex chamfered rectangle needs.
   let inside = false
   const points = shape.points
   for (let i = 0, j = points.length - 1; i < points.length; j = i, i += 1) {
@@ -144,13 +109,11 @@ function covers(shape, x, y) {
   return inside
 }
 
-/** Three box blurs, which is the usual stand-in for a Gaussian. */
 function blur(alpha, size, radius) {
   if (radius < 1) return alpha
   let current = alpha
   for (let pass = 0; pass < 3; pass += 1) {
     const next = new Float32Array(size * size)
-    // Horizontal.
     for (let y = 0; y < size; y += 1) {
       for (let x = 0; x < size; x += 1) {
         let total = 0
@@ -164,7 +127,6 @@ function blur(alpha, size, radius) {
         next[y * size + x] = total / count
       }
     }
-    // Vertical.
     const after = new Float32Array(size * size)
     for (let x = 0; x < size; x += 1) {
       for (let y = 0; y < size; y += 1) {
@@ -189,7 +151,6 @@ function render(size, shapes, shadow) {
   const samples = size * SUPERSAMPLE
   const step = 512 / samples
 
-  /** Coverage per shape, at supersample resolution. */
   const coverage = shapes.map(() => new Float32Array(samples * samples))
   for (let sy = 0; sy < samples; sy += 1) {
     const y = (sy + 0.5) * step
@@ -201,11 +162,9 @@ function render(size, shapes, shadow) {
     }
   }
 
-  // The monogram's own silhouette, offset and blurred: its cast shadow.
   const silhouette = new Float32Array(samples * samples)
   for (let index = 0; index < shapes.length; index += 1) {
     if (!shapes[index].shadow) continue
-    // The linen cutouts are holes in the shadow as much as in the letter.
     const isHole = shapes[index].fill.toLowerCase() === '#f6f3ee'
     for (let at = 0; at < silhouette.length; at += 1) {
       if (coverage[index][at] === 0) continue
@@ -226,7 +185,6 @@ function render(size, shapes, shadow) {
   }
   const cast = blur(shifted, samples, Math.round(shadow.deviation * scale * SUPERSAMPLE))
 
-  /** Composite at supersample resolution, then average down. */
   const pixels = Buffer.alloc(size * size * 4)
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
@@ -243,9 +201,6 @@ function render(size, shapes, shadow) {
           let sa = 0
           let shadowCast = false
           for (let index = 0; index < shapes.length; index += 1) {
-            // The shadow lands once, after the frame and before the letter.
-            // Once, not once per block of the letter, or five overlapping
-            // copies of it stack up into a bruise.
             if (!shadowCast && shapes[index].shadow) {
               shadowCast = true
               const strength = cast[at] * shadow.opacity
@@ -279,8 +234,6 @@ function render(size, shapes, shadow) {
   return pixels
 }
 
-/* -- writing a PNG --------------------------------------------------------- */
-
 const CRC_TABLE = Array.from({ length: 256 }, (_unused, n) => {
   let c = n
   for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
@@ -308,10 +261,7 @@ function png(size, pixels) {
   header.writeUInt32BE(size, 4)
   header[8] = 8 // bit depth
   header[9] = 6 // colour type: RGBA
-  // Compression, filter and interlace methods are all 0.
 
-  // One filter byte per scanline, and "none" is the honest choice for artwork
-  // this flat: deflate finds the runs on its own.
   const raw = Buffer.alloc(size * (size * 4 + 1))
   for (let y = 0; y < size; y += 1) {
     raw[y * (size * 4 + 1)] = 0
@@ -326,8 +276,6 @@ function png(size, pixels) {
   ])
 }
 
-/* -- writing an ICO -------------------------------------------------------- */
-
 function ico(entries) {
   const directory = Buffer.alloc(6 + entries.length * 16)
   directory.writeUInt16LE(0, 0)
@@ -337,7 +285,6 @@ function ico(entries) {
   let offset = directory.length
   entries.forEach((entry, index) => {
     const at = 6 + index * 16
-    // 256 is written as 0, which is how the format says "two hundred and fifty six".
     directory[at] = entry.size >= 256 ? 0 : entry.size
     directory[at + 1] = entry.size >= 256 ? 0 : entry.size
     directory[at + 2] = 0 // colours in the palette
@@ -352,8 +299,6 @@ function ico(entries) {
   return Buffer.concat([directory, ...entries.map((entry) => entry.data)])
 }
 
-/* -- doing it -------------------------------------------------------------- */
-
 const shapes = readShapes()
 const shadow = readShadow()
 
@@ -361,13 +306,6 @@ const entries = SIZES.map((size) => ({ size, data: png(size, render(size, shapes
 const file = ico(entries)
 writeFileSync(ICO, file)
 
-/**
- * Read the icon back and check it is one.
- *
- * Everything above builds a buffer by writing numbers at offsets, which is
- * exactly the kind of code that produces a plausible file that no icon loader
- * will open. Windows fails at this silently — a bad .ico is a blank square.
- */
 function verify(path) {
   const written = readFileSync(path)
   if (written.readUInt16LE(0) !== 0 || written.readUInt16LE(2) !== 1) {

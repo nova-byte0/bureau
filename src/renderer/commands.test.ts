@@ -71,8 +71,6 @@ describe('formatHotkey', () => {
   })
 
   it('draws an arrow as an arrow, not as its DOM name', () => {
-    // "Alt arrowleft" is not a key anyone has. The config file still says
-    // `alt+arrowleft`, which is the name you can type.
     expect(formatHotkey({ key: 'arrowleft', alt: true })).toBe('Alt ←')
     expect(formatHotkey({ key: 'arrowright', alt: true })).toBe('Alt →')
   })
@@ -200,8 +198,6 @@ describe('what the overlay shows', () => {
   })
 
   it('lists search results, with the matching line as the hint', () => {
-    // The case that shipped broken: the overlay opened, took typing, and
-    // listed nothing, because this branch did not exist.
     const rows = overlayItemsFor('search', sources)
     expect(rows).toEqual([{ id: '/v/One.md', label: 'One', hint: 'the kettle' }])
   })

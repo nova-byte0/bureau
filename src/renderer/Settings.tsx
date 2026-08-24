@@ -2,16 +2,6 @@ import { useState } from 'react'
 import type { ReactElement } from 'react'
 import type { KeyRow, SettingControl, SettingGroup, SettingRow } from './settings-rows'
 
-/**
- * The settings screen: a list of groups, drawn from `settings-rows.ts`.
- *
- * This file knows about five kinds of control and nothing at all about what
- * any particular setting means. Adding a setting does not come here; adding a
- * *kind* of setting does, which is rare and ought to be.
- *
- * It takes over the main area like Today, Mail and the graph, because it is a
- * screen about the app rather than about the note you are reading.
- */
 export function Settings({
   groups,
   recording,
@@ -20,11 +10,9 @@ export function Settings({
   refused,
 }: {
   readonly groups: readonly SettingGroup[]
-  /** The command whose key is being listened for, if any. */
   readonly recording: string | null
   readonly onRecord: (commandId: string) => void
   readonly onCancelRecording: () => void
-  /** Why the last key press was not taken, in words. */
   readonly refused: string | null
 }): ReactElement {
   return (
@@ -70,8 +58,6 @@ function SettingLine({
   readonly onCancelRecording: () => void
   readonly refused: string | null
 }): ReactElement {
-  // The shortcut table is a row that is really a section, so it gets the width
-  // rather than being squeezed into the right-hand column with the toggles.
   if (row.control.kind === 'keys') {
     return (
       <div className="settings__row settings__row--wide">
@@ -144,22 +130,10 @@ function Control({ control }: { readonly control: SettingControl }): ReactElemen
     return <TextControl control={control} />
   }
 
-  // A fact. Monospaced, because most of them are paths and a path you cannot
-  // read character by character is a path you cannot check.
-  //
-  // The key table never reaches here: it is a row that is really a section and
-  // is drawn at full width above, which the type system can be told but the
-  // narrowing cannot see from inside this function.
   if (control.kind === 'fact') return <span className="settings__fact">{control.value}</span>
   return null
 }
 
-/**
- * A line of text, committed when you leave it rather than on every keystroke.
- *
- * Saving per keystroke would write the config file thirty times a sentence and
- * would leave a half-typed client id in it after every one of them.
- */
 function TextControl({
   control,
 }: {

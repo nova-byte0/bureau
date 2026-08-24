@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bodyStartOf, frontmatterEnd, parseNote } from './parse'
 
-/** Fixtures read better as lines than as one escaped string. */
 function note(...lines: readonly string[]): string {
   return lines.join('\n')
 }
@@ -297,11 +296,6 @@ describe('robustness', () => {
   })
 })
 
-/**
- * Where the frontmatter stops is one question, and rewriting a key in a note
- * used to ask it a second time in `vault.ts`. These are the cases the two
- * copies both had to get right, now asked of the one that is left.
- */
 describe('frontmatterEnd', () => {
   it('finds the closing line of a block', () => {
     expect(frontmatterEnd(['---', 'title: A', '---', '', 'Body'])).toBe(2)

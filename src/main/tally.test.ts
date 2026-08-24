@@ -7,11 +7,6 @@ import type { IndexedNote } from './vault'
 
 const VAULT = join('C:', 'vault')
 
-/**
- * An indexed note built the way the app builds one: real text through the real
- * parser. A hand-written `parsed` block would let the fixture disagree with
- * the note it claims to be, which is exactly the bug a tally can have.
- */
 function note(relativePath: string, text: string): [string, IndexedNote] {
   const path = join(VAULT, ...relativePath.split('/'))
   const title = relativePath.replace(/\.md$/, '')

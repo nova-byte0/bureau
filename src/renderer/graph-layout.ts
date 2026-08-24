@@ -1,20 +1,5 @@
 import type { VaultGraph } from '../shared/types'
 
-/**
- * Where to draw each note.
- *
- * A force-directed layout, hand-rolled: notes push each other apart, links pull
- * their two ends together, and everything drifts gently toward the middle. A
- * hundred lines instead of a dependency, and for a vault of a few hundred notes
- * the difference is invisible.
- *
- * Deterministic on purpose. Starting positions come from the order of the
- * nodes, not from a random number, so the same vault lays out the same way
- * twice — a graph that rearranges itself every time you open it is a graph you
- * have to re-read every time you open it. It also makes this testable.
- */
-
-/** The square the layout is drawn into, before the view scales it. */
 export const AREA = 1000
 
 export interface PlacedNode {
@@ -22,7 +7,6 @@ export interface PlacedNode {
   readonly label: string
   readonly x: number
   readonly y: number
-  /** How many links touch this note, for drawing it larger. */
   readonly degree: number
 }
 
@@ -42,13 +26,11 @@ const SPRING = 0.008
 const SPRING_LENGTH = 90
 const CENTRING = 0.006
 const DAMPING = 0.85
-/** Below this, two notes are on top of each other and need pushing apart. */
 const TOO_CLOSE = 0.01
 
 function start(graph: VaultGraph): Moving[] {
   const count = graph.nodes.length
   return graph.nodes.map((node, i) => {
-    // Evenly around a circle, in the order they were given.
     const angle = (2 * Math.PI * i) / Math.max(count, 1)
     return {
       id: node.id,
@@ -92,8 +74,6 @@ export function layout(graph: VaultGraph, iterations: number = ITERATIONS): Plac
         let distance = Math.sqrt(dx * dx + dy * dy)
 
         if (distance < TOO_CLOSE) {
-          // Nudge apart along a direction that depends on which two they are,
-          // so coincident notes separate without a random number.
           dx = ((i % 7) - 3) / 10 + 0.1
           dy = ((j % 5) - 2) / 10 + 0.1
           distance = Math.sqrt(dx * dx + dy * dy)
@@ -123,7 +103,6 @@ export function layout(graph: VaultGraph, iterations: number = ITERATIONS): Plac
     }
 
     for (const point of points) {
-      // Without this an unconnected note drifts away forever.
       point.vx += (AREA / 2 - point.x) * CENTRING
       point.vy += (AREA / 2 - point.y) * CENTRING
 
@@ -143,7 +122,6 @@ export function layout(graph: VaultGraph, iterations: number = ITERATIONS): Plac
   }))
 }
 
-/** The box the placed notes actually occupy, with room for their labels. */
 export function boundsOf(placed: readonly PlacedNode[], padding = 60): string {
   if (placed.length === 0) return `0 0 ${String(AREA)} ${String(AREA)}`
 

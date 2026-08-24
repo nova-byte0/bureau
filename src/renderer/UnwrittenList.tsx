@@ -1,13 +1,5 @@
 import type { ReactElement } from 'react'
 
-/**
- * Notes you meant to write.
- *
- * Every name that has been linked to and never written. This is not a list of
- * broken links to go and fix — writing `[[Quarterly plan]]` before that note
- * exists is how you plan to write it, and this is the pile of plans. Clicking
- * one writes it and opens it, exactly as clicking the link would.
- */
 export function UnwrittenList({
   targets,
   onWrite,

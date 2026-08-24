@@ -4,15 +4,6 @@ import type { Command } from './commands'
 import type { SettingsActions, SettingsState } from './settings-rows'
 import { keyRows, settingsGroups } from './settings-rows'
 
-/**
- * A settings screen is a list that will grow for the rest of the app's life,
- * and the way it goes wrong is silently: a section that renders nothing, a
- * value that does not reflect what is actually set, a button that appears when
- * there is nothing for it to do. None of those throw, and a component cannot
- * be asked whether it forgot one.
- */
-
-/** Invented, like every fixture in this repo. */
 const PATHS: AppPaths = {
   configFile: 'C:/userData/config.json',
   tokenFile: 'C:/userData/google-tokens.bin',
@@ -73,7 +64,6 @@ describe('settingsGroups', () => {
   })
 
   it('leaves out a section with nothing in it rather than drawing it empty', () => {
-    // Nothing knows where the app keeps its files until the screen has asked.
     expect(groupIds(stateWith({ paths: null }))).not.toContain('about')
   })
 

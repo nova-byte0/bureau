@@ -1,13 +1,6 @@
 import type { ReactElement } from 'react'
 import type { SearchResult } from '../shared/types'
 
-/**
- * Search results, in context.
- *
- * The line is what makes the result useful: a list of note names tells you
- * where a word appears, and a list of lines tells you whether you wanted it.
- * Clicking a line opens the note at that line rather than at the top.
- */
 export function SearchResults({
   query,
   results,
