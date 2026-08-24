@@ -1,3 +1,5 @@
+/* --ground and --ink are duplicated in CHROME in main/index.ts: Windows paints
+   the title-bar buttons before any CSS loads. Change both. */
 :root {
   --charcoal: #2b2621;
   --linen: #f6f3ee;

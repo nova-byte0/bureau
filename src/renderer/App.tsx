@@ -739,6 +739,7 @@ export function App(): ReactElement {
   )
 
   const commands = useMemo(
+    // False positive: the rule reads this as a ref accessed during render.
     // oxlint-disable-next-line react/refs
     () => withHotkeys(shippedCommands, hotkeyOverrides),
     [shippedCommands, hotkeyOverrides],
@@ -1027,6 +1028,7 @@ export function App(): ReactElement {
 
   const overlayItems = useMemo<readonly OverlayItem[]>(
     () =>
+      // False positive: the rule reads this as a ref accessed during render.
       // oxlint-disable-next-line react/refs
       overlay === null ? [] : overlayItemsFor(overlay, { commands, notes, results: shownResults }),
     [overlay, commands, notes, shownResults],
