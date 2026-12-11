@@ -46,7 +46,7 @@ describe('resolving a link', () => {
     expect(resolveTarget(targets, 'Weekly review')).toBe(join(VAULT, 'Weekly review.md'))
   })
 
-  it('ignores case, because nobody types a title exactly', () => {
+  it('ignores case', () => {
     const index = indexOf(note('Weekly review.md'))
     const targets = buildLinkTargets(index)
     expect(resolveTarget(targets, 'weekly REVIEW')).toBe(join(VAULT, 'Weekly review.md'))

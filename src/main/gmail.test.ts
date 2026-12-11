@@ -78,7 +78,7 @@ describe('headerValue', () => {
     expect(headerValue(headers, 'Subject')).toBe('Hello')
   })
 
-  it('does not care about case, because senders do not', () => {
+  it('does not care about case', () => {
     expect(headerValue(headers, 'subject')).toBe('Hello')
   })
 
@@ -113,7 +113,7 @@ describe('addressesIn', () => {
     ])
   })
 
-  it('lowercases, because addresses are compared and people are inconsistent', () => {
+  it('lowercases', () => {
     expect(addressesIn('Them@Example.COM')).toEqual(['them@example.com'])
   })
 
@@ -169,7 +169,7 @@ describe('parseMessage', () => {
     },
   )
 
-  it('refuses a message with no id, since nothing could key it', () => {
+  it('refuses a message with no id', () => {
     expect(parseMessage({ snippet: 'orphan' })).toBeNull()
   })
 
@@ -612,7 +612,7 @@ describe('withoutQuotedTrailer', () => {
     expect(withoutQuotedTrailer(text).body).toBe('Noted.')
   })
 
-  it('leaves a forward whole, because a forward is the message', () => {
+  it('leaves a forward whole', () => {
     const text = ['Thought you should see this.', '', 'Begin forwarded message:', 'Hello all'].join(
       '\n',
     )

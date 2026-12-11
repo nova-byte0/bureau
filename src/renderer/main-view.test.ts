@@ -17,7 +17,7 @@ describe('opening a note', () => {
     expect(nextView('settings', note).view).toBe('editor')
   })
 
-  it('never asks for a fetch, which is why it needs no wiring', () => {
+  it('never asks for a fetch', () => {
     for (const from of VIEWS) expect(nextView(from, note).fetch).toBeNull()
   })
 
@@ -64,7 +64,7 @@ describe('what each screen costs to open', () => {
     expect(nextView('editor', { kind: 'open', view: screen }).fetch).toBe(fetched)
   })
 
-  it('the graph fetches nothing, because its own effect rebuilds it', () => {
+  it('the graph fetches nothing', () => {
     expect(nextView('editor', { kind: 'open', view: 'graph' }).fetch).toBeNull()
   })
 

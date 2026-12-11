@@ -92,7 +92,7 @@ describe('parseConfig', () => {
     expect(parseConfig(value).googleClientId).toBeNull()
   })
 
-  it('allows a client id with no secret, since PKCE is what protects the flow', () => {
+  it('allows a client id with no secret', () => {
     const config = parseConfig({ googleClientId: 'an-id' })
     expect(config.googleClientId).toBe('an-id')
     expect(config.googleClientSecret).toBeNull()

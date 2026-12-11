@@ -126,7 +126,7 @@ describe('wouldLoop', () => {
     expect(wouldLoop(trip.path, flights.path, nesting)).toBe(true)
   })
 
-  it('refuses a note onto a grandchild, which is the easy one to miss', () => {
+  it('refuses a note onto a grandchild', () => {
     expect(wouldLoop(trip.path, hotels.path, nesting)).toBe(true)
   })
 

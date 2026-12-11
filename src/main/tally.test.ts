@@ -31,7 +31,7 @@ describe('counting words', () => {
     expect(wordsIn('---\nparent: Somewhere else\n---\nJust these four words here')).toBe(5)
   })
 
-  it('counts an opening rule that closes nothing as prose, because it is', () => {
+  it('counts an opening rule that closes nothing as prose', () => {
     expect(wordsIn('---\nnot frontmatter at all')).toBe(5)
   })
 
@@ -63,7 +63,7 @@ describe('what the vault adds up to', () => {
     expect(counted.tags).toBe(2)
   })
 
-  it('counts a tag used in two notes once, because a vault has one of it', () => {
+  it('counts a tag used in two notes once', () => {
     expect(tallyOf(note('a.md', '#type'), note('b.md', '#type')).tags).toBe(1)
   })
 

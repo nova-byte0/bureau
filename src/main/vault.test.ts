@@ -749,7 +749,7 @@ describe('eventNoteText', () => {
     url: null,
   }
 
-  it('records which event it is about, which is the only part read back', () => {
+  it('records which event it is about', () => {
     expect(eventNoteText(event, 'google:invented1')).toContain("event: 'google:invented1'")
   })
 
@@ -823,7 +823,7 @@ describe('threadNoteText', () => {
     messageCount: 3,
   }
 
-  it('records which thread it is about, which is the only part read back', () => {
+  it('records which thread it is about', () => {
     expect(threadNoteText(thread, 'gmail:invented1')).toContain("message: 'gmail:invented1'")
   })
 
@@ -859,7 +859,7 @@ describe('threadNoteText', () => {
     expect(threadNoteText(thread, 'gmail:invented1')).toContain('#mail')
   })
 
-  it('leaves room to write, which is the point of it', () => {
+  it('leaves room to write', () => {
     expect(threadNoteText(thread, 'gmail:invented1').endsWith('\n\n')).toBe(true)
   })
 
@@ -872,7 +872,7 @@ describe('threadNoteText', () => {
 describe('replySection', () => {
   const quote = ['> Jane Doe · Yesterday, 17:40', '>', '> Are we still on?'].join('\n')
 
-  it('puts the draft above the quote, which is what keeps them apart', () => {
+  it('puts the draft above the quote', () => {
     const section = replySection('jane@example.com', quote)
     expect(section.indexOf('## Reply')).toBeLessThan(section.indexOf('## What they wrote'))
   })
@@ -881,7 +881,7 @@ describe('replySection', () => {
     expect(replySection('jane@example.com', quote)).toContain('## Reply to jane@example.com')
   })
 
-  it('leaves the draft itself empty, because it is yours to write', () => {
+  it('leaves the draft itself empty', () => {
     expect(draftIn(replySection('jane@example.com', quote))).toBe('')
   })
 

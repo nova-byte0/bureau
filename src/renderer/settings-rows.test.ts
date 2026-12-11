@@ -95,7 +95,7 @@ describe('the theme setting', () => {
     })
   })
 
-  it('offers both, because a choice you cannot see is not one', () => {
+  it('offers both', () => {
     const control = themeRow(stateWith())?.control
     expect(control?.kind === 'choice' && control.options.map((o) => o.value)).toEqual([
       'dark',
@@ -125,7 +125,7 @@ describe('the account section', () => {
     ).toContain('account.client')
   })
 
-  it('keeps the client id off the screen, because it is a credential', () => {
+  it('keeps the client id off the screen', () => {
     const row = settingsGroups(stateWith({ clientId: 'invented' }), NOTHING)
       .find((group) => group.id === 'account')
       ?.rows.find((row) => row.id === 'account.client')

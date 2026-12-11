@@ -23,7 +23,7 @@ describe('writing a number out', () => {
     expect(written(7)).toBe('7')
   })
 
-  it('breaks a large one up, because five figures unbroken is a serial number', () => {
+  it('breaks a large one up', () => {
     expect(written(11402)).toBe('11,402')
   })
 })
@@ -40,7 +40,7 @@ describe('the ledger', () => {
     expect(labelFor({ links: 58 }, 'links')).toBe('58 links that arrive')
   })
 
-  it('treats nothing as a plural, because it is', () => {
+  it('treats nothing as a plural', () => {
     expect(labelFor({}, 'notes')).toBe('0 notes')
     expect(labelFor({}, 'done')).toBe('0 things crossed off')
   })

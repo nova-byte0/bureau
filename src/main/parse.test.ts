@@ -317,7 +317,7 @@ describe('frontmatterEnd', () => {
     expect(frontmatterEnd([])).toBeNull()
   })
 
-  it('agrees with bodyStartOf, which is why it is exported', () => {
+  it('agrees with bodyStartOf', () => {
     const lines = ['---', 'title: A', '---', 'Body']
     expect(bodyStartOf(lines.join('\n'))).toBe((frontmatterEnd(lines) ?? -1) + 1)
   })

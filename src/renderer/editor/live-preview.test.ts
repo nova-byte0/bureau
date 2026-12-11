@@ -107,7 +107,7 @@ describe('hiding syntax off the cursor line', () => {
     expect(replaced(doc, doc.length).map((range) => range.text)).toEqual(['>'])
   })
 
-  it('leaves list bullets alone, because they are the list', () => {
+  it('leaves list bullets alone', () => {
     const doc = '- one\n- two\n\nelsewhere'
     expect(replaced(doc, doc.length)).toEqual([])
   })
@@ -293,7 +293,7 @@ describe('frontmatter', () => {
     expect(frontMatterRange(stateFor('---'))).toBeNull()
   })
 
-  it('handles an empty block, which is still a block', () => {
+  it('handles an empty block', () => {
     const range = frontMatterRange(stateFor(['---', '---', '', 'text'].join('\n')))
     expect(range).toEqual({ from: 0, to: 7 })
   })
@@ -483,7 +483,7 @@ describe('the decorations that change the height of the document', () => {
     expect(widgets(only, only.length, 1_700_000_000_000)).toEqual([])
   })
 
-  it('is a block decoration, which is the whole reason it lives here', () => {
+  it('is a block decoration', () => {
     const found = blockDecorationsFor(stateWithEdited(note, note.length, 1_700_000_000_000))
     expect(found.length).toBeGreaterThan(0)
     for (const range of found) {
@@ -505,7 +505,7 @@ describe('an address written on its own', () => {
     expect(away('Ask jane@example.com about it')).not.toContain('jane@example.com')
   })
 
-  it('keeps the address in a draft reply heading, which is where this was found', () => {
+  it('keeps the address in a draft reply heading', () => {
     expect(away('## Reply to jane@example.com')).not.toContain('jane@example.com')
   })
 
@@ -556,7 +556,7 @@ describe('the pictures a note draws', () => {
     expect(drawnImages(stateWithNote(`see ${line} there`, note))).toStrictEqual([])
   })
 
-  it('never fetches a remote image, which is the tracking pixel rule holding', () => {
+  it('never fetches a remote image', () => {
     expect(drawnImages(stateWithNote('![](https://example.com/pixel.gif)', note))).toStrictEqual([])
     expect(drawnImages(stateWithNote('![](data:image/png;base64,AAAA)', note))).toStrictEqual([])
   })
@@ -565,7 +565,7 @@ describe('the pictures a note draws', () => {
     expect(drawnImages(stateFor(`${line}`))).toStrictEqual([])
   })
 
-  it('reaches the block decorations, which is where a height change must come from', () => {
+  it('reaches the block decorations', () => {
     const doc = `${line}\n\nsomething else`
     const found = blockDecorationsFor(stateWithNote(doc, note, doc.length))
     expect(found).toHaveLength(1)

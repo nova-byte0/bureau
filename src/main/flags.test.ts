@@ -59,7 +59,7 @@ describe('counting days between two dates', () => {
 })
 
 describe('a task written down again and again', () => {
-  it('says nothing when a task appears on two days, which is a coincidence', () => {
+  it('says nothing when a task appears on two days', () => {
     const index = indexOf(
       daily('2026-03-24', '- [ ] Ring the bank'),
       daily('2026-03-25', '- [ ] Ring the bank'),
@@ -67,7 +67,7 @@ describe('a task written down again and again', () => {
     expect(carriedForward(index)).toBeNull()
   })
 
-  it('speaks up on the third day, which is a habit', () => {
+  it('speaks up on the third day', () => {
     const index = indexOf(
       daily('2026-03-23', '- [ ] Ring the bank'),
       daily('2026-03-24', '- [ ] Ring the bank'),
@@ -86,7 +86,7 @@ describe('a task written down again and again', () => {
     expect(carriedForward(index)).not.toBeNull()
   })
 
-  it('does not care about case or spacing, which is how the same task gets retyped', () => {
+  it('does not care about case or spacing', () => {
     const index = indexOf(
       daily('2026-03-23', '- [ ] Ring   the Bank'),
       daily('2026-03-24', '- [ ] ring the bank'),
@@ -104,7 +104,7 @@ describe('a task written down again and again', () => {
     expect(carriedForward(index)?.text).toContain('“Ask the review”')
   })
 
-  it('offers the first day it was written, which is the one worth opening', () => {
+  it('offers the first day it was written', () => {
     const index = indexOf(
       daily('2026-03-23', '- [ ] Ring the bank'),
       daily('2026-03-24', '- [ ] Ring the bank'),
@@ -138,7 +138,7 @@ describe('a task written down again and again', () => {
     expect(carriedForward(index)).toBeNull()
   })
 
-  it('reads only daily notes, because an ordinary note is not a day', () => {
+  it('reads only daily notes', () => {
     const index = indexOf(
       note('Projects.md', '- [ ] Ring the bank'),
       note('Errands.md', '- [ ] Ring the bank'),
@@ -206,7 +206,7 @@ describe('a name nobody has written', () => {
     return keptMeaningToWrite(index, buildLinkTargets(index))
   }
 
-  it('says nothing when two notes want it, which is a passing thought', () => {
+  it('says nothing when two notes want it', () => {
     expect(flagFor(linkingNotes(2, 'Quarterly plan'))).toBeNull()
   })
 
@@ -238,7 +238,7 @@ describe('a name nobody has written', () => {
     ).not.toBeNull()
   })
 
-  it('has nowhere to send you, because the note does not exist', () => {
+  it('has nowhere to send you', () => {
     expect(flagFor(linkingNotes(LINKED_TIMES, 'Quarterly plan'))?.path).toBeNull()
   })
 })
@@ -334,7 +334,7 @@ describe('the thread you have stopped seeing', () => {
     expect(flag?.text).toContain(`${String(WAITING_DAYS)} days`)
   })
 
-  it('picks the oldest, which is the one Mail sorts to the bottom', () => {
+  it('picks the oldest', () => {
     const seen = {
       threads: [
         thread('recent', '2026-03-24T09:00:00Z', { subject: 'Lunch' }),
@@ -350,7 +350,7 @@ describe('the thread you have stopped seeing', () => {
     expect(waitingLongest(seen, NOW)).toBeNull()
   })
 
-  it('has nowhere to send you, because a thread is not a file', () => {
+  it('has nowhere to send you', () => {
     const at = new Date(NOW.getTime() - 30 * 86400000).toISOString()
     const flag = waitingLongest({ threads: [thread('a', at)], events: [] }, NOW)
     expect(flag?.path).toBeNull()
@@ -394,7 +394,7 @@ describe('a meeting today with no note', () => {
     expect(meetingWithoutNote(seen, {}, NOW)?.text).toContain('Standup')
   })
 
-  it('skips an all-day entry, which is a marker rather than a meeting', () => {
+  it('skips an all-day entry', () => {
     const seen = { threads: [], events: [event('e1', later, { allDay: true })] }
     expect(meetingWithoutNote(seen, {}, NOW)).toBeNull()
   })
@@ -426,7 +426,7 @@ describe('a reply you started and never sent', () => {
     expect(abandonedReply(indexOf(withDraft()), answered, TODAY)).toBeNull()
   })
 
-  it('counts from the date in the note, which is a number you can check', () => {
+  it('counts from the date in the note', () => {
     const flag = abandonedReply(indexOf(withDraft('2026-03-24')), waiting, TODAY)
     expect(flag?.text).toContain('1 day')
   })
@@ -465,7 +465,7 @@ describe('a reply you started and never sent', () => {
     expect(abandonedReply(index, seen, TODAY)?.text).toContain('Peter Nkemdirim')
   })
 
-  it('sends you to the note, because this one does have a file', () => {
+  it('sends you to the note', () => {
     expect(abandonedReply(indexOf(withDraft()), waiting, TODAY)?.path).toContain('The invoice')
   })
 })
@@ -539,7 +539,7 @@ describe('how long an answer from Google speaks for', () => {
     expect(fresh(seen, AT + SEEN_FRESH_MS, [])).toEqual([])
   })
 
-  it('is twelve hours, which is a working day and not a week', () => {
+  it('is twelve hours', () => {
     expect(SEEN_FRESH_MS).toBe(12 * 60 * 60 * 1000)
   })
 })

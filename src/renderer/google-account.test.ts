@@ -11,7 +11,7 @@ describe('describeGoogleAccount', () => {
     expect(view.action?.kind).toBe('disconnect')
   })
 
-  it('says the connection is read-only, since that is the whole safety of it', () => {
+  it('says the connection is read-only', () => {
     const view = describeGoogleAccount({ state: 'connected', email: 'someone@example.com' }, false)
     expect(view.hint).toContain('read-only')
   })

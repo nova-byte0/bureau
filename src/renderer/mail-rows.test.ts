@@ -49,7 +49,7 @@ describe('arrivedLabel', () => {
     )
   })
 
-  it('dates anything older, since a weekday stops meaning anything', () => {
+  it('dates anything older', () => {
     const label = arrivedLabel(at(1, 9).toISOString(), now)
     expect(label).toMatch(/1/)
     expect(label).not.toMatch(/day$/)
@@ -343,7 +343,7 @@ describe('messageToAnswer', () => {
     expect(messageToAnswer([row('a', false), row('b', false)])?.id).toBe('b')
   })
 
-  it('skips past your own, since quoting yourself helps nobody', () => {
+  it('skips past your own', () => {
     expect(messageToAnswer([row('a', false), row('b', true)])?.id).toBe('a')
   })
 

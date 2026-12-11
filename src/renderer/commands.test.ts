@@ -244,7 +244,7 @@ describe('writing and reading a binding', () => {
     }
   })
 
-  it('reads the plus key, which is also the separator', () => {
+  it('reads the plus key', () => {
     expect(readHotkey('ctrl++')).toEqual({ key: '+', ctrl: true, shift: false, alt: false })
   })
 
@@ -377,7 +377,7 @@ describe('naming a key on a button', () => {
     expect(hotkeyLabels(commands)).toEqual({ 'note.new': 'Ctrl N' })
   })
 
-  it('follows a key that has been changed, which is the whole reason it exists', () => {
+  it('follows a key that has been changed', () => {
     expect(hotkeyLabels(withHotkeys(commands, { 'note.new': 'ctrl+alt+j' }))).toEqual({
       'note.new': 'Ctrl Alt J',
     })

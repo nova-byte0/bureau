@@ -46,7 +46,7 @@ describe('draftIn', () => {
     expect(draftIn(note)).toBe('Tuesday works. I will bring the figures.')
   })
 
-  it('stops at the quoted message, which is the whole point of it', () => {
+  it('stops at the quoted message', () => {
     expect(draftIn(note)).not.toContain('Are we still on?')
   })
 
@@ -185,7 +185,7 @@ describe('attachmentUrl', () => {
     )
   })
 
-  it('escapes a name with a space in it, which is every pasted screenshot', () => {
+  it('escapes a name with a space in it', () => {
     expect(attachmentUrl('Ideas.md', '<attachments/2026/2026-08-23 004512.png>')).toBe(
       'bureau-file://vault/attachments/2026/2026-08-23%20004512.png',
     )

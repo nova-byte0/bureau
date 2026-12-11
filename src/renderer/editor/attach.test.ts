@@ -9,7 +9,7 @@ describe('filesIn', () => {
     expect(filesIn(null)).toStrictEqual([])
   })
 
-  it('is a real array, because a file list never was one', () => {
+  it('is a real array', () => {
     const files = filesIn({ files: [asFile('a.png'), asFile('b.png')] })
     expect(files.map((file) => file.name)).toStrictEqual(['a.png', 'b.png'])
   })

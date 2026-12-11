@@ -160,7 +160,7 @@ describe('escapeHtml', () => {
     expect(escapeHtml('&lt;')).toBe('&amp;lt;')
   })
 
-  it('escapes both quotes, which is what closes an attribute', () => {
+  it('escapes both quotes', () => {
     expect(escapeHtml(`"x" 'y'`)).toBe('&quot;x&quot; &#39;y&#39;')
   })
 })
@@ -315,7 +315,7 @@ describe('tokensAfterRefresh', () => {
     expect(after?.email).toBe('someone@example.com')
   })
 
-  it('keeps the scopes, since a refresh asks for nothing new', () => {
+  it('keeps the scopes', () => {
     const after = tokensAfterRefresh(previous, { access_token: 'a-new-one' }, 0)
     expect(after?.scopes).toEqual(previous.scopes)
   })
@@ -429,7 +429,7 @@ describe('parseEvents', () => {
     )
   })
 
-  it('drops an entry with no id, since nothing could key it', () => {
+  it('drops an entry with no id', () => {
     const { id: _dropped, ...anonymous } = timed
     expect(parseEvents({ items: [anonymous] })).toEqual([])
   })

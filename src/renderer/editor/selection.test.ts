@@ -15,7 +15,7 @@ describe('touchesSelection', () => {
     expect(touchesSelection(stateWith('hello world', 9), 0, 5)).toBe(false)
   })
 
-  it('counts both edges, which is the whole point of the name', () => {
+  it('counts both edges', () => {
     expect(touchesSelection(stateWith('hello world', 0), 0, 5)).toBe(true)
     expect(touchesSelection(stateWith('hello world', 5), 0, 5)).toBe(true)
   })

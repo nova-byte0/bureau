@@ -252,7 +252,7 @@ describe('eventRows and the note that goes with an event', () => {
     ).toBe(false)
   })
 
-  it('carries the event, since main kept none of them', () => {
+  it('carries the event', () => {
     expect(eventRows([event({ id: 'abc' })], at(8))[0]?.event.id).toBe('abc')
   })
 })
