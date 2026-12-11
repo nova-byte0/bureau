@@ -1,7 +1,7 @@
 {
   "name": "bureau",
   "version": "0.1.0",
-  "description": "A writing desk with pigeonholes, and an agency that files things for you.",
+  "description": "Desktop notes app with wikilinks, search, and read-only Google Calendar and Gmail.",
   "private": true,
   "type": "module",
   "main": "./out/main/index.js",
