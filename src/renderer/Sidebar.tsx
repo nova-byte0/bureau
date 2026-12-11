@@ -30,21 +30,11 @@ export function Sidebar({
 }): ReactElement {
   return (
     <nav id="notes-sidebar" className="sidebar" aria-label="Notes">
-      {/*
-        The window has no title bar, so this is the top-left corner of it: the
-        mark, and somewhere to pick the window up by.
-      */}
       <div className="sidebar__top">
         <img className="sidebar__mark" src={icon} alt="" />
         <span className="sidebar__name">Bureau</span>
       </div>
 
-      {/*
-        Two ways to start writing, side by side, because they are the same size
-        of decision: a note you name, and the one that is already named after
-        today. The daily note had a key and a palette entry and nothing you
-        could see, which is the rule this project has now broken four times.
-      */}
       <div className="starts">
         <button
           type="button"
@@ -83,11 +73,6 @@ export function Sidebar({
 
       <div className="sidebar__scroll">{children}</div>
 
-      {/*
-        The account and the vault folder used to live down here, which meant
-        the two things you set up once were permanently in front of the list
-        you actually use. They are settings, so they are in Settings.
-      */}
       <button type="button" className="sidebar__settings" onClick={onSettings}>
         Settings
       </button>

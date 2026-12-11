@@ -19,7 +19,6 @@ export function Colophon({
         {/* The facing page is the caption, and `figcaption` must be a child of
             `figure` itself rather than of anything nested inside it. */}
         <figcaption className="epigraph__page epigraph__page--recto">
-          {/* A printer's ornament: a rule, a diamond, a rule. Purely a mark. */}
           <span className="epigraph__ornament" aria-hidden="true" />
           <span className="epigraph__said">{EPIGRAPH.said}</span>
           <span className="epigraph__where">{EPIGRAPH.source}</span>
@@ -29,7 +28,7 @@ export function Colophon({
       <div className="colophon__mark">
         <img className="colophon__icon" src={icon} alt="" />
         <p className="colophon__line">
-          Bureau. You dump; it organises.
+          Bureau. You dump; it organizes.
           {tally === null ? '' : ' So far it has been given:'}
         </p>
       </div>

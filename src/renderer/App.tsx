@@ -1355,11 +1355,6 @@ export function App(): ReactElement {
           <div className="content__row">
             <section className="main">{mainArea()}</section>
 
-            {/*
-              One column, three things in it. The panel is drawn when it has
-              something to say: flags are about the vault and stand alone, the
-              outline and the backlinks need a note to be about.
-            */}
             {config.backlinksVisible && (noticed.length > 0 || selected !== null) && (
               <aside
                 className="panel"

@@ -162,12 +162,6 @@ export function TopBar({
               {button.glyph}
             </button>
           ))}
-          {/*
-           * Paste and drop both work and neither is visible, which is the
-           * mistake this project has made four times over. A picture is the
-           * one thing in a note you cannot type, so it gets the one control
-           * here that is not formatting.
-           */}
           <button
             type="button"
             className="tool"
@@ -180,11 +174,6 @@ export function TopBar({
           >
             <PaperclipIcon />
           </button>
-          {/*
-           * Only when there is one. A button offering to copy a draft that is
-           * not there would be a promise the note cannot keep — and it is the
-           * only visible way to the clipboard, so it has to mean it.
-           */}
           {draft.present && <CopyDraftButton onCopy={draft.onCopy} />}
         </span>
       )}

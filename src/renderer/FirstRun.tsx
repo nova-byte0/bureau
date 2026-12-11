@@ -14,7 +14,7 @@ export function FirstRun({
     <main className="shell">
       <img className="mark" src={icon} alt="" />
       <h1 className="wordmark">Bureau</h1>
-      <p className="tagline">You dump; it organises.</p>
+      <p className="tagline">You dump; it organizes.</p>
       <div className="first-run">
         <p className="first-run__lead">Your notes will be markdown files in a folder you own.</p>
         <p className="first-run__path">
